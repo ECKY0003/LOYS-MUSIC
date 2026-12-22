@@ -372,13 +372,15 @@ fun ClickWheel(
         mutableFloatStateOf(0f)
     }
 
+    val currentOnRotate by rememberUpdatedState(onRotate)
+
     Box(
         modifier = Modifier
             .size(260.dp)
             .shadow(20.dp, CircleShape)
             .clip(CircleShape)
             .background(Color(0xFF192D49))
-            .pointerInput(onRotate) {
+            .pointerInput(Unit) {
 
                 detectDragGestures(
                     onDragStart = {
@@ -445,10 +447,10 @@ fun ClickWheel(
                         val threshold = 0.35f
 
                         if (accumulatedRotation >= threshold) {
-                            onRotate(1)
+                            currentOnRotate(1)
                             accumulatedRotation = 0f
                         } else if (accumulatedRotation <= -threshold) {
-                            onRotate(-1)
+                            currentOnRotate(-1)
                             accumulatedRotation = 0f
                         }
                     }
