@@ -47,7 +47,16 @@ data class LocalSong(
     val artist: String,
     val album: String,
     val duration: Long,
-    val uri: Uri
+    val uri: Uri,
+    val albumId: Long = -1L
+)
+
+data class LocalAlbum(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val trackCount: Int,
+    val artworkUri: Uri
 )
 
 object LocalMusicController {
@@ -61,8 +70,30 @@ object LocalMusicController {
     var songs by mutableStateOf<List<LocalSong>>(emptyList())
         private set
 
+    var albums by mutableStateOf<List<LocalAlbum>>(emptyList())
+        private set
+
     fun setSongs(list: List<LocalSong>) {
         songs = list
+
+        albums = list
+            .filter { it.albumId >= 0L }
+            .groupBy { it.albumId }
+            .map { (albumId, albumSongs) ->
+
+                val first = albumSongs.first()
+
+                LocalAlbum(
+                    id = albumId,
+                    title = first.album,
+                    artist = first.artist,
+                    trackCount = albumSongs.size,
+                    artworkUri = Uri.parse(
+                        "content://media/external/audio/albumart/$albumId"
+                    )
+                )
+            }
+            .sortedBy { it.title.lowercase() }
     }
 
     fun updatePlaybackState(playing: Boolean) {
@@ -75,7 +106,6 @@ object LocalMusicController {
             LoysPlaybackService::class.java
         ).apply {
             action = LoysPlaybackService.ACTION_PLAY
-
             putExtra(LoysPlaybackService.EXTRA_URI, song.uri)
             putExtra(LoysPlaybackService.EXTRA_TITLE, song.title)
             putExtra(LoysPlaybackService.EXTRA_ARTIST, song.artist)
@@ -89,10 +119,17 @@ object LocalMusicController {
             }
 
             currentSong = song
-
         } catch (_: Exception) {
             isPlaying = false
         }
+    }
+
+    fun playAlbum(album: LocalAlbum, context: Context) {
+        val firstSong = songs.firstOrNull {
+            it.albumId == album.id
+        } ?: return
+
+        play(firstSong, context)
     }
 
     fun toggle(context: Context) {
@@ -198,7 +235,6 @@ fun LocalMusicLibrary(gold: Color) {
     val currentSong = LocalMusicController.currentSong
     val isPlaying = LocalMusicController.isPlaying
 
-    // Periksa ulang izin ketika aplikasi kembali aktif.
     DisposableEffect(lifecycleOwner) {
 
         val observer = LifecycleEventObserver { _, event ->
@@ -219,7 +255,6 @@ fun LocalMusicLibrary(gold: Color) {
         }
     }
 
-    // Sinkronisasi status pemutaran dengan Service.
     DisposableEffect(context) {
 
         val receiver = object : BroadcastReceiver() {
@@ -228,15 +263,16 @@ fun LocalMusicLibrary(gold: Color) {
                 context: Context?,
                 intent: Intent?
             ) {
-                if (intent?.action ==
+                if (
+                    intent?.action ==
                     LoysPlaybackService.ACTION_STATE_CHANGED
                 ) {
-                    val playing = intent.getBooleanExtra(
-                        LoysPlaybackService.EXTRA_IS_PLAYING,
-                        false
+                    LocalMusicController.updatePlaybackState(
+                        intent.getBooleanExtra(
+                            LoysPlaybackService.EXTRA_IS_PLAYING,
+                            false
+                        )
                     )
-
-                    LocalMusicController.updatePlaybackState(playing)
                 }
             }
         }
@@ -273,7 +309,6 @@ fun LocalMusicLibrary(gold: Color) {
             }
         }
 
-    // Membaca daftar musik perangkat.
     LaunchedEffect(hasPermission, permissionRefresh) {
 
         if (!hasPermission) {
@@ -298,7 +333,8 @@ fun LocalMusicLibrary(gold: Color) {
                     MediaStore.Audio.Media.TITLE,
                     MediaStore.Audio.Media.ARTIST,
                     MediaStore.Audio.Media.ALBUM,
-                    MediaStore.Audio.Media.DURATION
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.ALBUM_ID
                 )
 
                 val selection =
@@ -332,28 +368,30 @@ fun LocalMusicLibrary(gold: Color) {
                         MediaStore.Audio.Media.DURATION
                     )
 
+                    val albumIdColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media.ALBUM_ID
+                    )
+
                     while (cursor.moveToNext()) {
 
                         val id = cursor.getLong(idColumn)
+                        val albumId = cursor.getLong(albumIdColumn)
 
                         musicList.add(
                             LocalSong(
                                 id = id,
                                 title = cursor.getString(titleColumn)
                                     ?: "Unknown Title",
-
                                 artist = cursor.getString(artistColumn)
                                     ?: "Unknown Artist",
-
                                 album = cursor.getString(albumColumn)
                                     ?: "Unknown Album",
-
                                 duration = cursor.getLong(durationColumn),
-
                                 uri = Uri.withAppendedPath(
                                     collection,
                                     id.toString()
-                                )
+                                ),
+                                albumId = albumId
                             )
                         )
                     }
@@ -398,7 +436,7 @@ fun LocalMusicLibrary(gold: Color) {
         )
 
         Text(
-            "${songs.size} lagu ditemukan",
+            "${songs.size} lagu • ${LocalMusicController.albums.size} album",
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 12.sp
         )
