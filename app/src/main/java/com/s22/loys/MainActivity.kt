@@ -31,6 +31,7 @@ private val gold = Color(0xFFFFC857)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
             LoysApp()
         }
@@ -60,6 +61,15 @@ fun LoysApp() {
                 context: android.content.Context?,
                 intent: Intent?
             ) {
+                if (intent?.action == LoysPlaybackService.ACTION_STATE_CHANGED) {
+                    LocalMusicController.updatePlaybackState(
+                        intent.getBooleanExtra(
+                            LoysPlaybackService.EXTRA_IS_PLAYING,
+                            false
+                        )
+                    )
+                }
+
                 refresh++
             }
         }
@@ -118,6 +128,7 @@ fun LoysApp() {
                 context.contentResolver,
                 "enabled_notification_listeners"
             )
+
             enabled?.contains(context.packageName) == true
         } catch (_: Exception) {
             false
@@ -392,6 +403,7 @@ fun PageContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .weight(1f, fill = false)
             .shadow(18.dp, RoundedCornerShape(26.dp))
             .clip(RoundedCornerShape(26.dp))
             .background(Color.White.copy(alpha = 0.10f))
