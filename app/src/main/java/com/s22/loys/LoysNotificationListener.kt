@@ -15,18 +15,33 @@ import android.service.notification.StatusBarNotification
 class LoysNotificationListener : NotificationListenerService() {
 
     companion object {
+
         var controller: MediaController? = null
+
         var songTitle = "Nothing Playing"
         var artist = "Select a music app"
         var isPlaying = false
         var albumArt: Bitmap? = null
         var currentApp = ""
 
-        const val ACTION_UPDATE = "com.s22.loys.MEDIA_UPDATE"
+        const val ACTION_UPDATE =
+            "com.s22.loys.MEDIA_UPDATE"
+
+        private const val YOUTUBE_MUSIC =
+            "com.google.android.apps.youtube.music"
+
+        private const val SPOTIFY =
+            "com.spotify.music"
 
         fun playPause() {
+
             val controls = controller?.transportControls ?: return
-            if (isPlaying) controls.pause() else controls.play()
+
+            if (isPlaying) {
+                controls.pause()
+            } else {
+                controls.play()
+            }
         }
 
         fun next() {
@@ -40,37 +55,74 @@ class LoysNotificationListener : NotificationListenerService() {
 
     private var registeredController: MediaController? = null
 
-    private val mediaCallback = object : MediaController.Callback() {
+    private val mediaCallback =
+        object : MediaController.Callback() {
 
-        override fun onMetadataChanged(metadata: MediaMetadata?) {
-            updateMusic()
-        }
+            override fun onMetadataChanged(
+                metadata: MediaMetadata?
+            ) {
+                updateMusic()
+            }
 
-        override fun onPlaybackStateChanged(state: PlaybackState?) {
-            updateMusic()
-        }
+            override fun onPlaybackStateChanged(
+                state: PlaybackState?
+            ) {
+                updateMusic()
+            }
 
-        override fun onSessionDestroyed() {
-            registeredController = null
-            updateMusic()
+            override fun onSessionDestroyed() {
+
+                registeredController?.unregisterCallback(
+                    this
+                )
+
+                registeredController = null
+
+                updateMusic()
+            }
         }
-    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         updateMusic()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+    override fun onNotificationPosted(
+        sbn: StatusBarNotification?
+    ) {
         updateMusic()
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification?
+    ) {
         updateMusic()
+    }
+
+    override fun onListenerDisconnected() {
+
+        registeredController?.unregisterCallback(
+            mediaCallback
+        )
+
+        registeredController = null
+        controller = null
+
+        songTitle = "Nothing Playing"
+        artist = "Select a music app"
+        albumArt = null
+        currentApp = ""
+        isPlaying = false
+
+        sendUpdateBroadcast()
+
+        super.onListenerDisconnected()
     }
 
     private fun updateMusic() {
+
         try {
+
             val manager = getSystemService(
                 Context.MEDIA_SESSION_SERVICE
             ) as MediaSessionManager
@@ -83,28 +135,47 @@ class LoysNotificationListener : NotificationListenerService() {
             )
 
             val preferredPackages = listOf(
-                "com.google.android.apps.youtube.music",
-                "com.spotify.music"
+                YOUTUBE_MUSIC,
+                SPOTIFY
             )
 
-            val session =
-                sessions.firstOrNull {
-                    it.packageName in preferredPackages &&
-                    it.playbackState?.state == PlaybackState.STATE_PLAYING
-                }
-                ?: sessions.firstOrNull {
-                    it.playbackState?.state == PlaybackState.STATE_PLAYING
-                }
-                ?: sessions.firstOrNull {
-                    it.packageName in preferredPackages
-                }
+            // Cari aplikasi pilihan yang sedang memutar musik.
+            val preferredPlaying = sessions.firstOrNull {
+                it.packageName in preferredPackages &&
+                    isSessionPlaying(it)
+            }
+
+            // Jika tidak ada, gunakan sesi lain yang sedang bermain.
+            val anyPlaying = sessions.firstOrNull {
+                isSessionPlaying(it)
+            }
+
+            // Jika tidak ada yang bermain, pertahankan sesi pilihan.
+            val preferredSession = sessions.firstOrNull {
+                it.packageName in preferredPackages
+            }
+
+            // Pilihan terakhir adalah sesi media aktif lainnya.
+            val session = preferredPlaying
+                ?: anyPlaying
+                ?: preferredSession
                 ?: sessions.firstOrNull()
 
-            if (registeredController?.sessionToken != session?.sessionToken) {
-                registeredController?.unregisterCallback(mediaCallback)
+            // Perbarui callback ketika sesi berganti.
+            if (
+                registeredController?.sessionToken !=
+                session?.sessionToken
+            ) {
+
+                registeredController?.unregisterCallback(
+                    mediaCallback
+                )
+
                 registeredController = session
 
-                registeredController?.registerCallback(mediaCallback)
+                registeredController?.registerCallback(
+                    mediaCallback
+                )
             }
 
             controller = session
@@ -113,39 +184,87 @@ class LoysNotificationListener : NotificationListenerService() {
 
             songTitle = metadata?.getString(
                 MediaMetadata.METADATA_KEY_TITLE
-            ) ?: "Nothing Playing"
+            )?.takeIf {
+                it.isNotBlank()
+            } ?: "Nothing Playing"
 
             artist = metadata?.getString(
                 MediaMetadata.METADATA_KEY_ARTIST
-            ) ?: "Select a music app"
+            )?.takeIf {
+                it.isNotBlank()
+            } ?: metadata?.getString(
+                MediaMetadata.METADATA_KEY_ALBUM_ARTIST
+            ) ?: "Unknown Artist"
 
-            albumArt =
-                metadata?.getBitmap(
-                    MediaMetadata.METADATA_KEY_ALBUM_ART
-                ) ?: metadata?.getBitmap(
-                    MediaMetadata.METADATA_KEY_ART
-                )
+            albumArt = metadata?.getBitmap(
+                MediaMetadata.METADATA_KEY_ALBUM_ART
+            ) ?: metadata?.getBitmap(
+                MediaMetadata.METADATA_KEY_ART
+            ) ?: metadata?.getBitmap(
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON
+            )
 
             currentApp = when (session?.packageName) {
-                "com.google.android.apps.youtube.music" -> "YouTube Music"
-                "com.spotify.music" -> "Spotify"
+
+                YOUTUBE_MUSIC -> "YouTube Music"
+
+                SPOTIFY -> "Spotify"
+
                 else -> session?.packageName ?: ""
             }
 
-            isPlaying =
-                session?.playbackState?.state ==
-                    PlaybackState.STATE_PLAYING
+            isPlaying = session?.let {
+                isSessionPlaying(it)
+            } ?: false
 
-        } catch (e: SecurityException) {
-            registeredController?.unregisterCallback(mediaCallback)
-            registeredController = null
-            controller = null
-            songTitle = "Media Access Required"
-            artist = "Enable notification access"
-            albumArt = null
-            currentApp = ""
-            isPlaying = false
+        } catch (_: SecurityException) {
+
+            clearMediaState(
+                "Media Access Required",
+                "Enable notification access"
+            )
+
+        } catch (_: Exception) {
+
+            clearMediaState(
+                "Media Unavailable",
+                "Waiting for media session"
+            )
         }
+
+        sendUpdateBroadcast()
+    }
+
+    private fun isSessionPlaying(
+        session: MediaController
+    ): Boolean {
+
+        val state = session.playbackState?.state
+
+        return state == PlaybackState.STATE_PLAYING ||
+            state == PlaybackState.STATE_BUFFERING
+    }
+
+    private fun clearMediaState(
+        title: String,
+        description: String
+    ) {
+
+        registeredController?.unregisterCallback(
+            mediaCallback
+        )
+
+        registeredController = null
+        controller = null
+
+        songTitle = title
+        artist = description
+        albumArt = null
+        currentApp = ""
+        isPlaying = false
+    }
+
+    private fun sendUpdateBroadcast() {
 
         sendBroadcast(
             Intent(ACTION_UPDATE).setPackage(packageName)
@@ -153,8 +272,14 @@ class LoysNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
-        registeredController?.unregisterCallback(mediaCallback)
+
+        registeredController?.unregisterCallback(
+            mediaCallback
+        )
+
         registeredController = null
+        controller = null
+
         super.onDestroy()
     }
 }
