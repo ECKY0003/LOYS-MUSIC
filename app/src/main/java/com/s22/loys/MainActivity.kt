@@ -1,3 +1,4 @@
+Kotlin
 
 package com.s22.loys
 
@@ -33,11 +34,19 @@ private val White = Color.White
 private val GlassBorder = Color.White.copy(alpha = 0.35f)
 
 class MainActivity : ComponentActivity() {
+
+    private var resumeCounter by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            LoysPlayer()
+            LoysPlayer(resumeCounter)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeCounter++
     }
 }
 
@@ -107,7 +116,7 @@ fun GlassPanel(
 }
 
 @Composable
-fun LoysPlayer() {
+fun LoysPlayer(resumeCounter: Int = 0) {
 
     val context = LocalContext.current
 
@@ -148,6 +157,12 @@ fun LoysPlayer() {
     val hasAccess = enabledListeners.contains(
         component.flattenToString()
     )
+
+    LaunchedEffect(resumeCounter) {
+        songTitle = LoysNotificationListener.songTitle
+        artist = LoysNotificationListener.artist
+        playing = LoysNotificationListener.isPlaying
+    }
 
     DisposableEffect(context) {
 
