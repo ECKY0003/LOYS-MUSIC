@@ -7,8 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,8 +22,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +39,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LoysPlayer() {
     var selectedMenu by remember { mutableIntStateOf(0) }
+    var songTitle by remember { mutableStateOf("Nothing Playing") }
+    var artist by remember { mutableStateOf("Select a music app") }
     var isPlaying by remember { mutableStateOf(false) }
 
     val menus = listOf(
@@ -47,7 +53,16 @@ fun LoysPlayer() {
     )
 
     val gold = Color(0xFFFFC857)
-    val glass = Color.White.copy(alpha = 0.10f)
+    val glass = Color.White.copy(alpha = 0.09f)
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            songTitle = LoysNotificationListener.songTitle
+            artist = LoysNotificationListener.artist
+            isPlaying = LoysNotificationListener.isPlaying
+            delay(800)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -61,12 +76,14 @@ fun LoysPlayer() {
                     )
                 )
             )
-            .padding(22.dp),
-        contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Text(
                 "LOYS",
@@ -88,7 +105,7 @@ fun LoysPlayer() {
                     .shadow(18.dp, RoundedCornerShape(26.dp))
                     .clip(RoundedCornerShape(26.dp))
                     .background(glass)
-                    .padding(18.dp)
+                    .padding(14.dp)
             ) {
                 menus.forEachIndexed { index, menu ->
                     Row(
@@ -101,16 +118,113 @@ fun LoysPlayer() {
                                 else Color.Transparent
                             )
                             .clickable { selectedMenu = index }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             menu,
                             color = if (selectedMenu == index)
                                 gold else Color.White,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = if (selectedMenu == index)
                                 FontWeight.Bold else FontWeight.Normal
+                        )
+
+                        Spacer(Modifier.weight(1f))
+
+                        if (selectedMenu == index) {
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = gold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(16.dp, RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF263F5C),
+                                Color(0xFF101E30)
+                            )
+                        )
+                    )
+                    .padding(16.dp)
+            ) {
+                Text(
+                    "NOW PLAYING",
+                    color = gold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFFFFD36A),
+                                        Color(0xFFB87525)
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Album,
+                            contentDescription = "Album cover",
+                            tint = Color.White,
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(14.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            songTitle,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(Modifier.height(5.dp))
+
+                        Text(
+                            artist,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            if (isPlaying) "● PLAYING" else "● PAUSED",
+                            color = if (isPlaying) gold
+                            else Color.White.copy(alpha = 0.55f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -118,7 +232,7 @@ fun LoysPlayer() {
 
             Box(
                 modifier = Modifier
-                    .size(290.dp)
+                    .size(280.dp)
                     .shadow(24.dp, CircleShape)
                     .clip(CircleShape)
                     .background(
@@ -155,7 +269,7 @@ fun LoysPlayer() {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .clickable { selectedMenu = 0 }
-                        .padding(top = 25.dp)
+                        .padding(top = 23.dp)
                 )
 
                 IconButton(
@@ -189,7 +303,6 @@ fun LoysPlayer() {
                 IconButton(
                     onClick = {
                         LoysNotificationListener.playPause()
-                        isPlaying = !isPlaying
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
@@ -204,7 +317,7 @@ fun LoysPlayer() {
 
                 Box(
                     modifier = Modifier
-                        .size(112.dp)
+                        .size(108.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
@@ -236,6 +349,8 @@ fun LoysPlayer() {
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp
             )
+
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
