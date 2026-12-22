@@ -4,6 +4,7 @@ package com.s22.loys
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -18,16 +19,13 @@ class LoysNotificationListener : NotificationListenerService() {
         var songTitle = "Nothing Playing"
         var artist = "Select a music app"
         var isPlaying = false
+        var albumArt: Bitmap? = null
 
         const val ACTION_UPDATE = "com.s22.loys.MEDIA_UPDATE"
 
         fun playPause() {
             val controls = controller?.transportControls ?: return
-            if (isPlaying) {
-                controls.pause()
-            } else {
-                controls.play()
-            }
+            if (isPlaying) controls.pause() else controls.play()
         }
 
         fun next() {
@@ -59,7 +57,10 @@ class LoysNotificationListener : NotificationListenerService() {
             ) as MediaSessionManager
 
             val sessions = manager.getActiveSessions(
-                ComponentName(this, LoysNotificationListener::class.java)
+                ComponentName(
+                    this,
+                    LoysNotificationListener::class.java
+                )
             )
 
             val session = sessions.firstOrNull {
@@ -78,13 +79,22 @@ class LoysNotificationListener : NotificationListenerService() {
                 MediaMetadata.METADATA_KEY_ARTIST
             ) ?: "Select a music app"
 
+            albumArt =
+                metadata?.getBitmap(
+                    MediaMetadata.METADATA_KEY_ALBUM_ART
+                ) ?: metadata?.getBitmap(
+                    MediaMetadata.METADATA_KEY_ART
+                )
+
             isPlaying =
-                session?.playbackState?.state == PlaybackState.STATE_PLAYING
+                session?.playbackState?.state ==
+                    PlaybackState.STATE_PLAYING
 
         } catch (e: SecurityException) {
             controller = null
             songTitle = "Media Access Required"
             artist = "Enable notification access"
+            albumArt = null
             isPlaying = false
         }
 
