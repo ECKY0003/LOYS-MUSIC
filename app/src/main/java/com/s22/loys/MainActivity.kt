@@ -1,7 +1,14 @@
 
 package com.s22.loys
 
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -16,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,8 +109,11 @@ fun GlassPanel(
 @Composable
 fun LoysPlayer() {
 
+    val context = LocalContext.current
+
     val menus = listOf(
         "Now Playing",
+        "Universal Player",
         "Music",
         "Cover Flow",
         "Playlists",
@@ -111,7 +122,64 @@ fun LoysPlayer() {
 
     var selected by remember { mutableIntStateOf(0) }
     var page by remember { mutableStateOf("LOYS") }
-    var playing by remember { mutableStateOf(false) }
+
+    var songTitle by remember {
+        mutableStateOf(LoysNotificationListener.songTitle)
+    }
+
+    var artist by remember {
+        mutableStateOf(LoysNotificationListener.artist)
+    }
+
+    var playing by remember {
+        mutableStateOf(LoysNotificationListener.isPlaying)
+    }
+
+    val component = ComponentName(
+        context,
+        LoysNotificationListener::class.java
+    )
+
+    val enabledListeners = Settings.Secure.getString(
+        context.contentResolver,
+        "enabled_notification_listeners"
+    ) ?: ""
+
+    val hasAccess = enabledListeners.contains(
+        component.flattenToString()
+    )
+
+    DisposableEffect(context) {
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?
+            ) {
+                songTitle = LoysNotificationListener.songTitle
+                artist = LoysNotificationListener.artist
+                playing = LoysNotificationListener.isPlaying
+            }
+        }
+
+        val filter = IntentFilter(
+            LoysNotificationListener.ACTION_UPDATE
+        )
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(
+                receiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+
+        onDispose {
+            context.unregisterReceiver(receiver)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
 
@@ -220,19 +288,19 @@ fun LoysPlayer() {
 
                     when (page) {
 
-                        "Now Playing" -> {
+                        "Now Playing", "Universal Player" -> {
 
-                            Spacer(Modifier.height(30.dp))
+                            Spacer(Modifier.height(12.dp))
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(160.dp),
+                                    .height(145.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(140.dp)
+                                        .size(125.dp)
                                         .clip(RoundedCornerShape(25.dp))
                                         .background(
                                             Brush.linearGradient(
@@ -251,24 +319,102 @@ fun LoysPlayer() {
                                 ) {
                                     Text(
                                         "♫",
-                                        fontSize = 75.sp,
+                                        fontSize = 70.sp,
                                         color = White
                                     )
                                 }
                             }
 
                             Text(
-                                "Nothing Playing",
-                                fontSize = 20.sp,
+                                songTitle,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = White
                             )
 
                             Text(
-                                "Select a song to start listening",
-                                fontSize = 12.sp,
-                                color = White.copy(alpha = 0.6f)
+                                artist,
+                                fontSize = 13.sp,
+                                color = White.copy(alpha = 0.65f)
                             )
+
+                            Spacer(Modifier.height(18.dp))
+
+                            Text(
+                                if (playing) "NOW PLAYING" else "NOT PLAYING",
+                                fontSize = 10.sp,
+                                letterSpacing = 3.sp,
+                                color = Yellow
+                            )
+
+                            Spacer(Modifier.height(20.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+
+                                Text(
+                                    "◀◀",
+                                    modifier = Modifier.clickable {
+                                        LoysNotificationListener.previous()
+                                    },
+                                    fontSize = 25.sp,
+                                    color = White
+                                )
+
+                                Text(
+                                    if (playing) "Ⅱ" else "▶",
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Yellow.copy(alpha = 0.25f))
+                                        .clickable {
+                                            LoysNotificationListener.playPause()
+                                        }
+                                        .padding(15.dp),
+                                    fontSize = 28.sp,
+                                    color = Yellow
+                                )
+
+                                Text(
+                                    "▶▶",
+                                    modifier = Modifier.clickable {
+                                        LoysNotificationListener.next()
+                                    },
+                                    fontSize = 25.sp,
+                                    color = White
+                                )
+                            }
+
+                            Spacer(Modifier.height(20.dp))
+
+                            if (!hasAccess) {
+                                Text(
+                                    "CONNECT MEDIA ACCESS",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Yellow)
+                                        .clickable {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                                                )
+                                            )
+                                        }
+                                        .padding(13.dp),
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                Text(
+                                    "MEDIA ACCESS CONNECTED",
+                                    color = Yellow,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
 
                         "Music" -> {
@@ -332,8 +478,6 @@ fun LoysPlayer() {
             }
 
             Spacer(Modifier.height(25.dp))
-
-            // LIQUID GLASS CLICK WHEEL
 
             Box(
                 modifier = Modifier
@@ -423,7 +567,9 @@ fun LoysPlayer() {
                     if (playing) "Ⅱ" else "▶",
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .clickable { playing = !playing }
+                        .clickable {
+                            LoysNotificationListener.playPause()
+                        }
                         .padding(bottom = 20.dp),
                     fontSize = 19.sp,
                     color = White
