@@ -31,7 +31,9 @@ private val gold = Color(0xFFFFC857)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LoysApp() }
+        setContent {
+            LoysApp()
+        }
     }
 }
 
@@ -41,7 +43,7 @@ fun LoysApp() {
     var selected by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
 
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
 
     val menuItems = listOf(
         "Now Playing",
@@ -83,11 +85,11 @@ fun LoysApp() {
         }
     }
 
-    // Mengambil status pemutar lokal.
+    // Status pemutar lokal.
     val localSong = LocalMusicController.currentSong
     val localPlaying = LocalMusicController.isPlaying
 
-    // Mengutamakan lagu lokal jika sedang diputar.
+    // Prioritaskan musik lokal jika tersedia.
     val songTitle = localSong?.title
         ?: LoysNotificationListener.songTitle
 
@@ -106,26 +108,30 @@ fun LoysApp() {
         LoysNotificationListener.isPlaying
     }
 
-    val albumArt: Bitmap? =
-        if (localSong != null) null
-        else LoysNotificationListener.albumArt
+    val albumArt: Bitmap? = if (localSong != null) {
+        null
+    } else {
+        LoysNotificationListener.albumArt
+    }
 
+    // Memeriksa izin Notification Listener.
     val hasMediaAccess = remember(refresh) {
         try {
             val enabled = Settings.Secure.getString(
                 context.contentResolver,
                 "enabled_notification_listeners"
             )
+
             enabled?.contains(context.packageName) == true
         } catch (_: Exception) {
             false
         }
     }
 
-    // Semua tombol menggunakan sumber musik yang sedang aktif.
+    // Kontrol musik lokal dan aplikasi eksternal.
     val playPauseAction = {
         if (LocalMusicController.currentSong != null) {
-            LocalMusicController.toggle()
+            LocalMusicController.toggle(context)
         } else {
             LoysNotificationListener.playPause()
         }
@@ -154,6 +160,7 @@ fun LoysApp() {
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+
         Text(
             "LOYS",
             color = gold,
@@ -170,23 +177,27 @@ fun LoysApp() {
         Spacer(Modifier.height(20.dp))
 
         if (page == -1) {
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 verticalArrangement = Arrangement.Center
             ) {
+
                 menuItems.forEachIndexed { index, item ->
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (selected == index)
+                                if (selected == index) {
                                     gold.copy(alpha = 0.22f)
-                                else
+                                } else {
                                     Color.White.copy(alpha = 0.06f)
+                                }
                             )
                             .clickable {
                                 selected = index
@@ -195,10 +206,14 @@ fun LoysApp() {
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+
                         Text(
                             item,
-                            color = if (selected == index) gold
-                            else Color.White,
+                            color = if (selected == index) {
+                                gold
+                            } else {
+                                Color.White
+                            },
                             fontWeight = FontWeight.Bold
                         )
 
@@ -214,7 +229,9 @@ fun LoysApp() {
                     }
                 }
             }
+
         } else {
+
             PageContent(
                 page = page,
                 songTitle = songTitle,
@@ -224,12 +241,14 @@ fun LoysApp() {
                 albumArt = albumArt,
                 hasMediaAccess = hasMediaAccess,
                 gold = gold,
-                onBack = { page = -1 },
+                onBack = {
+                    page = -1
+                },
                 onMediaAccess = {
                     context.startActivity(
                         Intent(
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                        )
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 },
                 onPlayPause = playPauseAction,
@@ -242,11 +261,15 @@ fun LoysApp() {
 
         ClickWheel(
             selected = selected,
-            onMenu = { page = -1 },
+            onMenu = {
+                page = -1
+            },
             onPrevious = previousAction,
             onNext = nextAction,
             onPlayPause = playPauseAction,
-            onSelect = { page = selected },
+            onSelect = {
+                page = selected
+            },
             onRotate = { direction ->
                 selected =
                     (selected + direction + menuItems.size) %
@@ -266,6 +289,7 @@ fun ClickWheel(
     onSelect: () -> Unit,
     onRotate: (Int) -> Unit
 ) {
+
     Box(
         modifier = Modifier
             .size(260.dp)
@@ -274,14 +298,18 @@ fun ClickWheel(
             .background(Color(0xFF192D49)),
         contentAlignment = Alignment.Center
     ) {
+
         Box(
             modifier = Modifier
                 .size(105.dp)
                 .clip(CircleShape)
                 .background(Color(0xFF0A1930))
-                .clickable { onSelect() },
+                .clickable {
+                    onSelect()
+                },
             contentAlignment = Alignment.Center
         ) {
+
             Text(
                 "LOYS",
                 color = gold,
@@ -295,7 +323,9 @@ fun ClickWheel(
             color = gold,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .clickable { onMenu() }
+                .clickable {
+                    onMenu()
+                }
                 .padding(18.dp)
         )
 
@@ -305,7 +335,9 @@ fun ClickWheel(
             tint = Color.White,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .clickable { onPrevious() }
+                .clickable {
+                    onPrevious()
+                }
                 .padding(18.dp)
                 .size(28.dp)
         )
@@ -316,7 +348,9 @@ fun ClickWheel(
             tint = Color.White,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .clickable { onNext() }
+                .clickable {
+                    onNext()
+                }
                 .padding(18.dp)
                 .size(28.dp)
         )
@@ -327,7 +361,9 @@ fun ClickWheel(
             tint = gold,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .clickable { onPlayPause() }
+                .clickable {
+                    onPlayPause()
+                }
                 .padding(18.dp)
                 .size(28.dp)
         )
@@ -336,7 +372,9 @@ fun ClickWheel(
 
 @Composable
 fun AlbumArtwork(albumArt: Bitmap?) {
+
     if (albumArt != null) {
+
         androidx.compose.foundation.Image(
             bitmap = androidx.compose.ui.graphics.asImageBitmap(albumArt),
             contentDescription = "Album Art",
@@ -344,7 +382,9 @@ fun AlbumArtwork(albumArt: Bitmap?) {
                 .size(180.dp)
                 .clip(RoundedCornerShape(20.dp))
         )
+
     } else {
+
         Box(
             modifier = Modifier
                 .size(180.dp)
@@ -352,6 +392,7 @@ fun AlbumArtwork(albumArt: Bitmap?) {
                 .background(Color(0xFF243B59)),
             contentAlignment = Alignment.Center
         ) {
+
             Icon(
                 Icons.Default.MusicNote,
                 null,
@@ -378,6 +419,7 @@ fun PageContent(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
+
     val titles = listOf(
         "Now Playing",
         "Universal Player",
@@ -397,10 +439,12 @@ fun PageContent(
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.Default.ArrowBack,
@@ -420,7 +464,9 @@ fun PageContent(
         Spacer(Modifier.height(16.dp))
 
         when (page) {
+
             0 -> {
+
                 AlbumArtwork(albumArt)
 
                 Spacer(Modifier.height(16.dp))
@@ -443,11 +489,14 @@ fun PageContent(
                 )
 
                 Text(
-                    currentApp.ifBlank { "Tidak ada sumber aktif" },
+                    currentApp.ifBlank {
+                        "Tidak ada sumber aktif"
+                    },
                     color = Color(0xFF75C9FF)
                 )
 
                 Row {
+
                     IconButton(onClick = onPrevious) {
                         Icon(
                             Icons.Default.SkipPrevious,
@@ -458,8 +507,11 @@ fun PageContent(
 
                     IconButton(onClick = onPlayPause) {
                         Icon(
-                            if (isPlaying) Icons.Default.Pause
-                            else Icons.Default.PlayArrow,
+                            if (isPlaying) {
+                                Icons.Default.Pause
+                            } else {
+                                Icons.Default.PlayArrow
+                            },
                             null,
                             tint = gold
                         )
@@ -476,46 +528,74 @@ fun PageContent(
             }
 
             1 -> {
-                Text("UNIVERSAL PLAYER", color = gold)
+
+                Text(
+                    "UNIVERSAL PLAYER",
+                    color = gold
+                )
 
                 Text(
                     "Sumber aktif: ${currentApp.ifBlank { "Tidak ada" }}",
                     color = Color.White
                 )
 
-                Button(onClick = onMediaAccess) {
+                Button(
+                    onClick = onMediaAccess
+                ) {
                     Text(
-                        if (hasMediaAccess) "MEDIA ACCESS AKTIF"
-                        else "AKTIFKAN MEDIA ACCESS"
+                        if (hasMediaAccess) {
+                            "MEDIA ACCESS AKTIF"
+                        } else {
+                            "AKTIFKAN MEDIA ACCESS"
+                        }
                     )
                 }
             }
 
-            2 -> LocalMusicLibrary(gold = gold)
+            2 -> {
+                LocalMusicLibrary(gold = gold)
+            }
 
             3 -> {
+
                 AlbumArtwork(albumArt)
-                Text("COVER FLOW", color = gold)
+
+                Text(
+                    "COVER FLOW",
+                    color = gold
+                )
             }
 
             4 -> {
+
                 Icon(
                     Icons.Default.QueueMusic,
                     null,
                     tint = gold
                 )
-                Text("PLAYLISTS", color = Color.White)
+
+                Text(
+                    "PLAYLISTS",
+                    color = Color.White
+                )
             }
 
             5 -> {
+
                 Icon(
                     Icons.Default.Settings,
                     null,
                     tint = gold
                 )
-                Text("LOYS SETTINGS", color = Color.White)
 
-                Button(onClick = onMediaAccess) {
+                Text(
+                    "LOYS SETTINGS",
+                    color = Color.White
+                )
+
+                Button(
+                    onClick = onMediaAccess
+                ) {
                     Text("PENGATURAN MEDIA ACCESS")
                 }
             }
@@ -524,7 +604,10 @@ fun PageContent(
         Spacer(Modifier.height(12.dp))
 
         OutlinedButton(onClick = onBack) {
-            Text("KEMBALI KE MENU", color = gold)
+            Text(
+                "KEMBALI KE MENU",
+                color = gold
+            )
         }
     }
 }
