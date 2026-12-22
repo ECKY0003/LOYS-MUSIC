@@ -71,6 +71,7 @@ fun LoysApp() {
         "Settings"
     )
 
+    // Izin notifikasi Android 13+
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -80,6 +81,7 @@ fun LoysApp() {
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
+
             val permission =
                 Manifest.permission.POST_NOTIFICATIONS
 
@@ -92,6 +94,7 @@ fun LoysApp() {
         }
     }
 
+    // Refresh ketika kembali dari pengaturan Android
     DisposableEffect(lifecycleOwner) {
 
         val observer = LifecycleEventObserver { _, event ->
@@ -107,6 +110,7 @@ fun LoysApp() {
         }
     }
 
+    // Broadcast status pemutar musik
     DisposableEffect(context) {
 
         val receiver =
@@ -155,6 +159,7 @@ fun LoysApp() {
         }
     }
 
+    // Informasi musik lokal dan eksternal
     val localSong = LocalMusicController.currentSong
     val localPlaying = LocalMusicController.isPlaying
 
@@ -182,6 +187,7 @@ fun LoysApp() {
         LoysNotificationListener.albumArt
     }
 
+    // Status akses Notification Listener
     val hasMediaAccess = remember(refresh) {
         try {
             val enabled = Settings.Secure.getString(
@@ -196,6 +202,7 @@ fun LoysApp() {
         }
     }
 
+    // Kontrol musik
     val playPauseAction = {
         if (LocalMusicController.currentSong != null) {
             LocalMusicController.toggle(context)
@@ -228,6 +235,7 @@ fun LoysApp() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
+        // Header
         Text(
             "LOYS",
             color = gold,
@@ -243,6 +251,7 @@ fun LoysApp() {
 
         Spacer(Modifier.height(20.dp))
 
+        // Menu utama
         if (page == -1) {
 
             Column(
@@ -324,6 +333,7 @@ fun LoysApp() {
 
         Spacer(Modifier.height(16.dp))
 
+        // Click Wheel
         ClickWheel(
             selected = selected,
             isPlaying = isPlaying,
@@ -345,6 +355,7 @@ fun LoysApp() {
     }
 }
 
+// CLICK WHEEL
 @Composable
 fun ClickWheel(
     selected: Int,
@@ -417,15 +428,16 @@ fun ClickWheel(
                             currentX - centerX
                         )
 
-                        var delta =
-                            currentAngle - previousAngle
+                        var delta = currentAngle - previousAngle
 
-                        if (delta > PI) {
-                            delta -= (2 * PI).toFloat()
+                        val pi = PI.toFloat()
+
+                        if (delta > pi) {
+                            delta -= 2f * pi
                         }
 
-                        if (delta < -PI) {
-                            delta += (2 * PI).toFloat()
+                        if (delta < -pi) {
+                            delta += 2f * pi
                         }
 
                         accumulatedRotation += delta
@@ -435,9 +447,7 @@ fun ClickWheel(
                         if (accumulatedRotation >= threshold) {
                             onRotate(1)
                             accumulatedRotation = 0f
-                        } else if (
-                            accumulatedRotation <= -threshold
-                        ) {
+                        } else if (accumulatedRotation <= -threshold) {
                             onRotate(-1)
                             accumulatedRotation = 0f
                         }
@@ -449,6 +459,7 @@ fun ClickWheel(
         contentAlignment = Alignment.Center
     ) {
 
+        // Tombol tengah
         Box(
             modifier = Modifier
                 .size(105.dp)
@@ -467,6 +478,7 @@ fun ClickWheel(
             )
         }
 
+        // MENU
         Text(
             "MENU",
             color = gold,
@@ -476,6 +488,7 @@ fun ClickWheel(
                 .padding(18.dp)
         )
 
+        // PREVIOUS
         Icon(
             Icons.Default.SkipPrevious,
             "Previous",
@@ -487,6 +500,7 @@ fun ClickWheel(
                 .size(28.dp)
         )
 
+        // NEXT
         Icon(
             Icons.Default.SkipNext,
             "Next",
@@ -498,6 +512,7 @@ fun ClickWheel(
                 .size(28.dp)
         )
 
+        // PLAY / PAUSE
         Icon(
             if (isPlaying) {
                 Icons.Default.Pause
@@ -515,6 +530,7 @@ fun ClickWheel(
     }
 }
 
+// ALBUM ARTWORK
 @Composable
 fun AlbumArtwork(albumArt: Bitmap?) {
 
@@ -550,6 +566,7 @@ fun AlbumArtwork(albumArt: Bitmap?) {
     }
 }
 
+// PAGE CONTENT
 @Composable
 fun PageContent(
     page: Int,
@@ -611,6 +628,7 @@ fun PageContent(
 
         when (page) {
 
+            // NOW PLAYING
             0 -> {
 
                 AlbumArtwork(albumArt)
@@ -673,6 +691,7 @@ fun PageContent(
                 }
             }
 
+            // UNIVERSAL PLAYER
             1 -> {
 
                 Text(
@@ -698,15 +717,18 @@ fun PageContent(
                 }
             }
 
+            // MUSIC
             2 -> {
                 LocalMusicLibrary(gold = gold)
             }
 
+            // COVER FLOW
             3 -> {
                 AlbumArtwork(albumArt)
                 Text("COVER FLOW", color = gold)
             }
 
+            // PLAYLISTS
             4 -> {
                 Icon(
                     Icons.Default.QueueMusic,
@@ -720,6 +742,7 @@ fun PageContent(
                 )
             }
 
+            // SETTINGS
             5 -> {
 
                 Icon(
