@@ -31,7 +31,9 @@ private val gold = Color(0xFFFFC857)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LoysApp() }
+        setContent {
+            LoysApp()
+        }
     }
 }
 
@@ -52,7 +54,6 @@ fun LoysApp() {
         "Settings"
     )
 
-    // Memantau perubahan media dari aplikasi lain.
     DisposableEffect(context) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(
@@ -63,9 +64,10 @@ fun LoysApp() {
             }
         }
 
-        val filter = android.content.IntentFilter(
-            LoysNotificationListener.ACTION_UPDATE
-        )
+        val filter = android.content.IntentFilter().apply {
+            addAction(LoysNotificationListener.ACTION_UPDATE)
+            addAction(LoysPlaybackService.ACTION_STATE_CHANGED)
+        }
 
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(
@@ -83,11 +85,9 @@ fun LoysApp() {
         }
     }
 
-    // Mengambil status pemutar lokal.
     val localSong = LocalMusicController.currentSong
     val localPlaying = LocalMusicController.isPlaying
 
-    // Mengutamakan lagu lokal jika sedang diputar.
     val songTitle = localSong?.title
         ?: LoysNotificationListener.songTitle
 
@@ -106,9 +106,11 @@ fun LoysApp() {
         LoysNotificationListener.isPlaying
     }
 
-    val albumArt: Bitmap? =
-        if (localSong != null) null
-        else LoysNotificationListener.albumArt
+    val albumArt: Bitmap? = if (localSong != null) {
+        null
+    } else {
+        LoysNotificationListener.albumArt
+    }
 
     val hasMediaAccess = remember(refresh) {
         try {
@@ -122,10 +124,9 @@ fun LoysApp() {
         }
     }
 
-    // Semua tombol menggunakan sumber musik yang sedang aktif.
     val playPauseAction = {
         if (LocalMusicController.currentSong != null) {
-            LocalMusicController.toggle()
+            LocalMusicController.toggle(context)
         } else {
             LoysNotificationListener.playPause()
         }
@@ -183,10 +184,11 @@ fun LoysApp() {
                             .padding(vertical = 5.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (selected == index)
+                                if (selected == index) {
                                     gold.copy(alpha = 0.22f)
-                                else
+                                } else {
                                     Color.White.copy(alpha = 0.06f)
+                                }
                             )
                             .clickable {
                                 selected = index
@@ -390,7 +392,6 @@ fun PageContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f, fill = false)
             .shadow(18.dp, RoundedCornerShape(26.dp))
             .clip(RoundedCornerShape(26.dp))
             .background(Color.White.copy(alpha = 0.10f))
@@ -491,7 +492,9 @@ fun PageContent(
                 }
             }
 
-            2 -> LocalMusicLibrary(gold = gold)
+            2 -> {
+                LocalMusicLibrary(gold = gold)
+            }
 
             3 -> {
                 AlbumArtwork(albumArt)
