@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Spotify
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,7 +53,9 @@ object SpotifyPlaylistApi {
     ): List<SpotifyPlaylist> = withContext(Dispatchers.IO) {
 
         val token = SpotifyAuth.getAccessToken(context)
-            ?: throw Exception("Silakan hubungkan Spotify terlebih dahulu.")
+            ?: throw Exception(
+                "Silakan hubungkan Spotify terlebih dahulu."
+            )
 
         val connection = URL(
             "${SpotifyConfig.API_BASE_URL}/me/playlists?limit=50"
@@ -90,7 +91,9 @@ object SpotifyPlaylistApi {
             }
 
             if (responseCode !in 200..299) {
-                throw Exception("Spotify API error: $response")
+                throw Exception(
+                    "Spotify API error: $response"
+                )
             }
 
             val json = JSONObject(response)
@@ -107,7 +110,8 @@ object SpotifyPlaylistApi {
                     val imageUrl = if (
                         images != null && images.length() > 0
                     ) {
-                        images.getJSONObject(0).optString("url")
+                        images.getJSONObject(0)
+                            .optString("url")
                             .takeIf { it.isNotBlank() }
                     } else {
                         null
@@ -150,7 +154,9 @@ fun SpotifyPlaylistsScreen(
     val scope = rememberCoroutineScope()
 
     var connected by remember {
-        mutableStateOf(SpotifyAuth.isConnected(context))
+        mutableStateOf(
+            SpotifyAuth.isConnected(context)
+        )
     }
 
     var playlists by remember {
@@ -166,34 +172,37 @@ fun SpotifyPlaylistsScreen(
     }
 
     fun loadPlaylists() {
+
+        if (loading) return
+
         scope.launch {
+
             loading = true
             error = null
 
             try {
-                playlists = SpotifyPlaylistApi.getPlaylists(context)
-            } catch (e: Exception) {
-                error = e.message ?: "Gagal mengambil playlist."
-            }
+                playlists =
+                    SpotifyPlaylistApi.getPlaylists(context)
 
-            loading = false
+            } catch (e: Exception) {
+
+                error = e.message
+                    ?: "Gagal mengambil playlist."
+
+            } finally {
+                loading = false
+            }
         }
     }
 
+    // Periksa kembali koneksi saat kembali dari Spotify
     DisposableEffect(lifecycleOwner) {
 
         val observer = LifecycleEventObserver { _, event ->
 
             if (event == Lifecycle.Event.ON_RESUME) {
 
-                val nowConnected =
-                    SpotifyAuth.isConnected(context)
-
-                connected = nowConnected
-
-                if (nowConnected && playlists.isEmpty()) {
-                    loadPlaylists()
-                }
+                connected = SpotifyAuth.isConnected(context)
             }
         }
 
@@ -201,6 +210,14 @@ fun SpotifyPlaylistsScreen(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Otomatis memuat playlist setelah terhubung
+    LaunchedEffect(connected) {
+
+        if (connected && playlists.isEmpty()) {
+            loadPlaylists()
         }
     }
 
@@ -256,7 +273,7 @@ fun SpotifyPlaylistsScreen(
         if (!connected) {
 
             Icon(
-                Icons.Default.Spotify,
+                Icons.Default.MusicNote,
                 contentDescription = null,
                 tint = Color(0xFF1DB954),
                 modifier = Modifier.size(75.dp)
@@ -287,8 +304,9 @@ fun SpotifyPlaylistsScreen(
                     contentColor = Color.Black
                 )
             ) {
+
                 Icon(
-                    Icons.Default.Spotify,
+                    Icons.Default.MusicNote,
                     null
                 )
 
@@ -300,6 +318,7 @@ fun SpotifyPlaylistsScreen(
         } else {
 
             if (loading) {
+
                 CircularProgressIndicator(
                     color = gold
                 )
@@ -318,13 +337,18 @@ fun SpotifyPlaylistsScreen(
                 Spacer(Modifier.height(10.dp))
 
                 Button(
-                    onClick = { loadPlaylists() }
+                    onClick = { loadPlaylists() },
+                    enabled = !loading
                 ) {
                     Text("COBA LAGI")
                 }
             }
 
-            if (!loading && playlists.isEmpty() && error == null) {
+            if (
+                !loading &&
+                playlists.isEmpty() &&
+                error == null
+            ) {
 
                 Text(
                     "Belum ada playlist ditemukan.",
@@ -367,6 +391,7 @@ fun SpotifyPlaylistsScreen(
                     error = null
                 }
             ) {
+
                 Text(
                     "PUTUSKAN SPOTIFY",
                     color = Color(0xFFFF8888)
@@ -383,7 +408,9 @@ fun SpotifyPlaylistCard(
     onClick: () -> Unit
 ) {
 
-    val bitmap = rememberSpotifyImage(playlist.imageUrl)
+    val bitmap = rememberSpotifyImage(
+        playlist.imageUrl
+    )
 
     Row(
         modifier = Modifier
@@ -414,6 +441,7 @@ fun SpotifyPlaylistCard(
                     .background(Color(0xFF243B59)),
                 contentAlignment = Alignment.Center
             ) {
+
                 Icon(
                     Icons.Default.MusicNote,
                     null,
@@ -450,7 +478,7 @@ fun SpotifyPlaylistCard(
         }
 
         Icon(
-            Icons.Default.Spotify,
+            Icons.Default.MusicNote,
             null,
             tint = Color(0xFF1DB954),
             modifier = Modifier.size(26.dp)
@@ -496,12 +524,14 @@ private fun openSpotifyPlaylist(
     if (spotifyUrl.isBlank()) return
 
     try {
+
         context.startActivity(
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse(spotifyUrl)
             )
         )
+
     } catch (_: Exception) {
         // Tidak ada aplikasi yang dapat membuka tautan.
     }
