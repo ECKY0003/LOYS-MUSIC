@@ -1,0 +1,394 @@
+
+package com.s22.loys
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class LocalSong(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val duration: Long,
+    val uri: Uri
+)
+
+@Composable
+fun LocalMusicLibrary(gold: Color) {
+    val context = LocalContext.current
+
+    val permission = if (Build.VERSION.SDK_INT >= 33) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    var hasPermission by remember {
+        mutableStateOf(
+            context.checkSelfPermission(permission) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    var songs by remember { mutableStateOf<List<LocalSong>>(emptyList()) }
+    var search by remember { mutableStateOf("") }
+    var currentSong by remember { mutableStateOf<LocalSong?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            hasPermission = granted
+        }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
+
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) {
+            loading = true
+
+            songs = withContext(Dispatchers.IO) {
+                val result = mutableListOf<LocalSong>()
+
+                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION
+                )
+
+                val selection =
+                    "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    null,
+                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                )?.use { cursor ->
+
+                    val idColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media._ID
+                    )
+                    val titleColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media.TITLE
+                    )
+                    val artistColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media.ARTIST
+                    )
+                    val albumColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media.ALBUM
+                    )
+                    val durationColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Audio.Media.DURATION
+                    )
+
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idColumn)
+
+                        result.add(
+                            LocalSong(
+                                id = id,
+                                title = cursor.getString(titleColumn)
+                                    ?: "Unknown Title",
+                                artist = cursor.getString(artistColumn)
+                                    ?: "Unknown Artist",
+                                album = cursor.getString(albumColumn)
+                                    ?: "Unknown Album",
+                                duration = cursor.getLong(durationColumn),
+                                uri = Uri.withAppendedPath(
+                                    collection,
+                                    id.toString()
+                                )
+                            )
+                        )
+                    }
+                }
+
+                result
+            }
+
+            loading = false
+        }
+    }
+
+    val filteredSongs = songs.filter {
+        it.title.contains(search, ignoreCase = true) ||
+        it.artist.contains(search, ignoreCase = true) ||
+        it.album.contains(search, ignoreCase = true)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(16.dp)
+    ) {
+        Text(
+            "MUSIC LIBRARY",
+            color = gold,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Black
+        )
+
+        Text(
+            "${songs.size} lagu ditemukan",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        if (!hasPermission) {
+            Text(
+                "LOYS membutuhkan izin untuk membaca koleksi musik di perangkat.",
+                color = Color.White
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    permissionLauncher.launch(permission)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = gold,
+                    contentColor = Color(0xFF101820)
+                )
+            ) {
+                Text("IZINKAN AKSES MUSIK")
+            }
+        } else {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text("Cari lagu atau artis...")
+                },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = gold,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                    cursorColor = gold
+                )
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            if (loading) {
+                CircularProgressIndicator(color = gold)
+            } else if (filteredSongs.isEmpty()) {
+                Text(
+                    if (songs.isEmpty())
+                        "Belum ada lagu lokal yang ditemukan."
+                    else
+                        "Lagu tidak ditemukan.",
+                    color = Color.White.copy(alpha = 0.65f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 390.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(
+                        filteredSongs,
+                        key = { it.id }
+                    ) { song ->
+                        val selected = currentSong?.id == song.id
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected)
+                                        gold.copy(alpha = 0.15f)
+                                    else Color.White.copy(alpha = 0.05f)
+                                )
+                                .clickable {
+                                    try {
+                                        player?.release()
+                                        player = MediaPlayer.create(
+                                            context,
+                                            song.uri
+                                        )
+
+                                        currentSong = song
+                                        player?.setOnCompletionListener {
+                                            isPlaying = false
+                                        }
+
+                                        isPlaying =
+                                            player?.isPlaying == true
+                                    } catch (_: Exception) {
+                                        isPlaying = false
+                                    }
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Album,
+                                contentDescription = null,
+                                tint = gold,
+                                modifier = Modifier.size(38.dp)
+                            )
+
+                            Spacer(Modifier.width(12.dp))
+
+                            Column(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    song.title,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Text(
+                                    song.artist,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (selected) {
+                                Icon(
+                                    if (isPlaying)
+                                        Icons.Default.Pause
+                                    else
+                                        Icons.Default.PlayArrow,
+                                    contentDescription = "Play Pause",
+                                    tint = gold
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.5f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (currentSong != null) {
+            Spacer(Modifier.height(16.dp))
+
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.15f)
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                "LOCAL NOW PLAYING",
+                color = gold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                currentSong!!.title,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                currentSong!!.artist,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        player?.let {
+                            if (it.isPlaying) {
+                                it.pause()
+                                isPlaying = false
+                            } else {
+                                it.start()
+                                isPlaying = true
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        if (isPlaying)
+                            Icons.Default.Pause
+                        else
+                            Icons.Default.PlayArrow,
+                        contentDescription = "Play Pause",
+                        tint = gold
+                    )
+                }
+
+                Text(
+                    if (isPlaying) "Sedang diputar" else "Dijeda",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
