@@ -127,9 +127,9 @@ fun LoysPlayer() {
                             "MENU",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable {
-                                selectedMenu = 0
-                            }.padding(12.dp)
+                            modifier = Modifier
+                                .clickable { selectedMenu = 0 }
+                                .padding(12.dp)
                         )
 
                         Row(
@@ -137,8 +137,7 @@ fun LoysPlayer() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = {
-                                selectedMenu =
-                                    (selectedMenu + menus.size - 1) % menus.size
+                                LoysNotificationListener.previous()
                             }) {
                                 Icon(
                                     Icons.Default.SkipPrevious,
@@ -148,6 +147,7 @@ fun LoysPlayer() {
                             }
 
                             IconButton(onClick = {
+                                LoysNotificationListener.playPause()
                                 isPlaying = !isPlaying
                             }) {
                                 Icon(
@@ -160,8 +160,7 @@ fun LoysPlayer() {
                             }
 
                             IconButton(onClick = {
-                                selectedMenu =
-                                    (selectedMenu + 1) % menus.size
+                                LoysNotificationListener.next()
                             }) {
                                 Icon(
                                     Icons.Default.SkipNext,
@@ -175,10 +174,12 @@ fun LoysPlayer() {
                             "SELECT",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable {
-                                selectedMenu =
-                                    (selectedMenu + 1) % menus.size
-                            }.padding(12.dp)
+                            modifier = Modifier
+                                .clickable {
+                                    selectedMenu =
+                                        (selectedMenu + 1) % menus.size
+                                }
+                                .padding(12.dp)
                         )
                     }
                 }
