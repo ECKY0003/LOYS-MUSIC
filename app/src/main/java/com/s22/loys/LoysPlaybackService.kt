@@ -34,7 +34,6 @@ class LoysPlaybackService : Service() {
     }
 
     private var player: MediaPlayer? = null
-
     private var songTitle = "LOYS Music"
     private var songArtist = "Unknown Artist"
     private var isPlaying = false
@@ -68,8 +67,6 @@ class LoysPlaybackService : Service() {
                 songArtist = intent.getStringExtra(EXTRA_ARTIST)
                     ?: "Unknown Artist"
 
-                isPlaying = false
-
                 startForeground(
                     NOTIFICATION_ID,
                     buildNotification()
@@ -95,17 +92,13 @@ class LoysPlaybackService : Service() {
     @Suppress("DEPRECATION")
     private fun getSongUri(intent: Intent): Uri? {
         return if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(
-                EXTRA_URI,
-                Uri::class.java
-            )
+            intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
         } else {
             intent.getParcelableExtra(EXTRA_URI)
         }
     }
 
     private fun playSong(uri: Uri) {
-
         releasePlayer()
 
         try {
@@ -115,17 +108,13 @@ class LoysPlaybackService : Service() {
                 null,
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(
-                        AudioAttributes.CONTENT_TYPE_MUSIC
-                    )
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build(),
                 0
             )
 
             if (mediaPlayer == null) {
-                isPlaying = false
-                updateNotification()
-                broadcastState()
+                handlePlaybackFailure()
                 return
             }
 
@@ -143,28 +132,22 @@ class LoysPlaybackService : Service() {
             }
 
             mediaPlayer.setOnErrorListener { _, _, _ ->
-                releasePlayer()
-                updateNotification()
-                broadcastState()
+                handlePlaybackFailure()
                 true
             }
 
             mediaPlayer.start()
-
             isPlaying = true
 
             updateNotification()
             broadcastState()
 
         } catch (_: Exception) {
-            releasePlayer()
-            updateNotification()
-            broadcastState()
+            handlePlaybackFailure()
         }
     }
 
     private fun togglePlayback() {
-
         val mediaPlayer = player ?: return
 
         try {
@@ -180,10 +163,14 @@ class LoysPlaybackService : Service() {
             broadcastState()
 
         } catch (_: Exception) {
-            releasePlayer()
-            updateNotification()
-            broadcastState()
+            handlePlaybackFailure()
         }
+    }
+
+    private fun handlePlaybackFailure() {
+        releasePlayer()
+        updateNotification()
+        broadcastState()
     }
 
     private fun releasePlayer() {
@@ -204,10 +191,8 @@ class LoysPlaybackService : Service() {
     }
 
     private fun broadcastState() {
-
         val intent = Intent(ACTION_STATE_CHANGED).apply {
             setPackage(packageName)
-
             putExtra(EXTRA_TITLE, songTitle)
             putExtra(EXTRA_ARTIST, songArtist)
             putExtra(EXTRA_IS_PLAYING, isPlaying)
@@ -217,9 +202,7 @@ class LoysPlaybackService : Service() {
     }
 
     private fun createNotificationChannel() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "LOYS Music Playback",
@@ -263,17 +246,11 @@ class LoysPlaybackService : Service() {
     }
 
     private fun buildNotification(): Notification {
-
         val toggleIcon = if (isPlaying) {
             android.R.drawable.ic_media_pause
         } else {
             android.R.drawable.ic_media_play
         }
-
-        val builder = Notification.Builder(
-            this,
-            CHANNEL_ID
-        )
 
         val openIntent = Intent(
             this,
@@ -288,7 +265,7 @@ class LoysPlaybackService : Service() {
                 PendingIntent.FLAG_IMMUTABLE
         )
 
-        return builder
+        return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(songTitle)
             .setContentText(songArtist)
             .setSmallIcon(android.R.drawable.ic_media_play)
@@ -315,7 +292,6 @@ class LoysPlaybackService : Service() {
     }
 
     private fun updateNotification() {
-
         val manager = getSystemService(
             NotificationManager::class.java
         )
@@ -327,7 +303,7 @@ class LoysPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        stopPlayback()
+        releasePlayer()
         super.onDestroy()
     }
 
