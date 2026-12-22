@@ -31,7 +31,6 @@ private val gold = Color(0xFFFFC857)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             LoysApp()
         }
@@ -128,7 +127,6 @@ fun LoysApp() {
                 context.contentResolver,
                 "enabled_notification_listeners"
             )
-
             enabled?.contains(context.packageName) == true
         } catch (_: Exception) {
             false
@@ -240,9 +238,7 @@ fun LoysApp() {
                 onBack = { page = -1 },
                 onMediaAccess = {
                     context.startActivity(
-                        Intent(
-                            Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                        )
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     )
                 },
                 onPlayPause = playPauseAction,
@@ -403,7 +399,6 @@ fun PageContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f, fill = false)
             .shadow(18.dp, RoundedCornerShape(26.dp))
             .clip(RoundedCornerShape(26.dp))
             .background(Color.White.copy(alpha = 0.10f))
