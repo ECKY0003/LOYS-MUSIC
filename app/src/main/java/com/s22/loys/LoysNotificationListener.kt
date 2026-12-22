@@ -1,9 +1,12 @@
 
 package com.s22.loys
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -20,7 +23,11 @@ class LoysNotificationListener : NotificationListenerService() {
 
         fun playPause() {
             val controls = controller?.transportControls ?: return
-            if (isPlaying) controls.pause() else controls.play()
+            if (isPlaying) {
+                controls.pause()
+            } else {
+                controls.play()
+            }
         }
 
         fun next() {
@@ -46,25 +53,40 @@ class LoysNotificationListener : NotificationListenerService() {
     }
 
     private fun updateMusic() {
-        val sessions = activeMediaSessions ?: emptyList()
+        try {
+            val manager = getSystemService(
+                Context.MEDIA_SESSION_SERVICE
+            ) as MediaSessionManager
 
-        val session = sessions.firstOrNull {
-            it.playbackState?.state == PlaybackState.STATE_PLAYING
-        } ?: sessions.firstOrNull()
+            val sessions = manager.getActiveSessions(
+                ComponentName(this, LoysNotificationListener::class.java)
+            )
 
-        controller = session
-        val metadata = session?.metadata
+            val session = sessions.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            } ?: sessions.firstOrNull()
 
-        songTitle = metadata?.getString(
-            MediaMetadata.METADATA_KEY_TITLE
-        ) ?: "Nothing Playing"
+            controller = session
 
-        artist = metadata?.getString(
-            MediaMetadata.METADATA_KEY_ARTIST
-        ) ?: "Select a music app"
+            val metadata = session?.metadata
 
-        isPlaying =
-            session?.playbackState?.state == PlaybackState.STATE_PLAYING
+            songTitle = metadata?.getString(
+                MediaMetadata.METADATA_KEY_TITLE
+            ) ?: "Nothing Playing"
+
+            artist = metadata?.getString(
+                MediaMetadata.METADATA_KEY_ARTIST
+            ) ?: "Select a music app"
+
+            isPlaying =
+                session?.playbackState?.state == PlaybackState.STATE_PLAYING
+
+        } catch (e: SecurityException) {
+            controller = null
+            songTitle = "Media Access Required"
+            artist = "Enable notification access"
+            isPlaying = false
+        }
 
         sendBroadcast(
             Intent(ACTION_UPDATE).setPackage(packageName)
