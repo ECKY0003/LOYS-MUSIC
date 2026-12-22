@@ -2,24 +2,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Akses musik -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- Internet Spotify -->
     <uses-permission android:name="android.permission.INTERNET" />
-
-    <!-- Notifikasi -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Background music playback -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:allowBackup="true"
@@ -31,18 +22,15 @@
             android:name=".MainActivity"
             android:exported="true">
 
-            <!-- Launcher -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Spotify Callback -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data
                     android:scheme="com.s22.loys"
                     android:host="callback" />
@@ -50,7 +38,6 @@
 
         </activity>
 
-        <!-- Media notification listener -->
         <service
             android:name=".LoysNotificationListener"
             android:label="LOYS Media Control"
@@ -63,7 +50,6 @@
 
         </service>
 
-        <!-- Local playback service -->
         <service
             android:name=".LoysPlaybackService"
             android:exported="false"
