@@ -1,8 +1,11 @@
 
 package com.s22.loys
 
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -22,33 +25,86 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 private val gold = Color(0xFFFFC857)
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        setContent {
-            LoysApp()
-        }
+        setContent { LoysApp() }
     }
 }
 
 @Composable
 fun LoysApp() {
-    var page by remember { mutableIntStateOf(0) }
+    var page by remember { mutableIntStateOf(-1) }
     var selected by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
     val menuItems = listOf(
-        "Now Playing",
-        "Universal Player",
-        "Music",
-        "Cover Flow",
-        "Playlists",
-        "Settings"
+        "Now Playing", "Universal Player", "Music",
+        "Cover Flow", "Playlists", "Settings"
     )
+
+    var refresh by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(
+                context: android.content.Context?,
+                intent: Intent?
+            ) {
+                refresh++
+            }
+        }
+
+        val filter = android.content.IntentFilter(
+            LoysNotificationListener.ACTION_UPDATE
+        )
+
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(
+                receiver, filter,
+                android.content.Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+
+        onDispose {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    val songTitle = remember(refresh) {
+        LoysNotificationListener.songTitle
+    }
+    val artist = remember(refresh) {
+        LoysNotificationListener.artist
+    }
+    val currentApp = remember(refresh) {
+        LoysNotificationListener.currentApp
+    }
+    val isPlaying = remember(refresh) {
+        LoysNotificationListener.isPlaying
+    }
+    val albumArt = remember(refresh) {
+        LoysNotificationListener.albumArt
+    }
+
+    val hasMediaAccess = remember(refresh) {
+        try {
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                "enabled_notification_listeners"
+            )
+            enabled?.contains(context.packageName) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     val background = Color(0xFF07152B)
 
@@ -72,46 +128,67 @@ fun LoysApp() {
             fontSize = 11.sp
         )
 
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(20.dp))
 
         if (page == -1) {
-            menuItems.forEachIndexed { index, item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (selected == index)
-                                gold.copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.06f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                menuItems.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (selected == index)
+                                    gold.copy(alpha = 0.22f)
+                                else Color.White.copy(alpha = 0.06f)
+                            )
+                            .clickable {
+                                selected = index
+                                page = index
+                            }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            item,
+                            color = if (selected == index) gold
+                            else Color.White,
+                            fontWeight = FontWeight.Bold
                         )
-                        .clickable {
-                            page = index
+
+                        Spacer(Modifier.weight(1f))
+
+                        if (selected == index) {
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                null,
+                                tint = gold
+                            )
                         }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        item,
-                        color = if (selected == index) gold else Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    }
                 }
             }
         } else {
             PageContent(
                 page = page,
-                songTitle = LoysNotificationListener.songTitle,
-                artist = LoysNotificationListener.artist,
-                currentApp = LoysNotificationListener.currentApp,
-                isPlaying = LoysNotificationListener.isPlaying,
-                albumArt = LoysNotificationListener.albumArt,
-                hasMediaAccess = true,
+                songTitle = songTitle,
+                artist = artist,
+                currentApp = currentApp,
+                isPlaying = isPlaying,
+                albumArt = albumArt,
+                hasMediaAccess = hasMediaAccess,
                 gold = gold,
                 onBack = { page = -1 },
                 onMediaAccess = {
-                    page = 1
+                    context.startActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    )
                 },
                 onPlayPause = {
                     LoysNotificationListener.playPause()
@@ -125,13 +202,11 @@ fun LoysApp() {
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(16.dp))
 
         ClickWheel(
             selected = selected,
-            onMenu = {
-                page = -1
-            },
+            onMenu = { page = -1 },
             onPrevious = {
                 LoysNotificationListener.previous()
             },
@@ -163,7 +238,7 @@ fun ClickWheel(
 ) {
     Box(
         modifier = Modifier
-            .size(280.dp)
+            .size(260.dp)
             .shadow(20.dp, CircleShape)
             .clip(CircleShape)
             .background(Color(0xFF192D49)),
@@ -196,7 +271,7 @@ fun ClickWheel(
 
         Icon(
             Icons.Default.SkipPrevious,
-            contentDescription = "Previous",
+            "Previous",
             tint = Color.White,
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -207,7 +282,7 @@ fun ClickWheel(
 
         Icon(
             Icons.Default.SkipNext,
-            contentDescription = "Next",
+            "Next",
             tint = Color.White,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -218,7 +293,7 @@ fun ClickWheel(
 
         Icon(
             Icons.Default.PlayArrow,
-            contentDescription = "Play Pause",
+            "Play Pause",
             tint = gold,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -249,7 +324,7 @@ fun AlbumArtwork(albumArt: Bitmap?) {
         ) {
             Icon(
                 Icons.Default.MusicNote,
-                contentDescription = null,
+                null,
                 tint = gold,
                 modifier = Modifier.size(65.dp)
             )
@@ -274,12 +349,8 @@ fun PageContent(
     onPrevious: () -> Unit
 ) {
     val titles = listOf(
-        "Now Playing",
-        "Universal Player",
-        "Music",
-        "Cover Flow",
-        "Playlists",
-        "Settings"
+        "Now Playing", "Universal Player", "Music",
+        "Cover Flow", "Playlists", "Settings"
     )
 
     Column(
@@ -299,29 +370,35 @@ fun PageContent(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.Default.ArrowBack,
-                    contentDescription = "Back",
+                    null,
                     tint = Color.White
                 )
             }
 
             Text(
-                titles[page],
+                titles.getOrElse(page) { "LOYS" },
                 color = gold,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
         when (page) {
             0 -> {
                 AlbumArtwork(albumArt)
-
                 Spacer(Modifier.height(16.dp))
 
-                Text(songTitle, color = Color.White, fontSize = 20.sp)
-                Text(artist, color = Color.LightGray)
+                Text(
+                    songTitle.ifBlank { "Belum ada lagu" },
+                    color = Color.White,
+                    fontSize = 20.sp
+                )
+                Text(
+                    artist.ifBlank { "Unknown Artist" },
+                    color = Color.LightGray
+                )
 
                 Text(
                     if (isPlaying) "PLAYING" else "PAUSED",
@@ -329,21 +406,23 @@ fun PageContent(
                     modifier = Modifier.padding(12.dp)
                 )
 
-                Text(currentApp, color = Color(0xFF75C9FF))
+                Text(
+                    currentApp.ifBlank { "Tidak ada sumber aktif" },
+                    color = Color(0xFF75C9FF)
+                )
 
                 Row {
                     IconButton(onClick = onPrevious) {
                         Icon(Icons.Default.SkipPrevious, null, tint = Color.White)
                     }
-
                     IconButton(onClick = onPlayPause) {
                         Icon(
-                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            if (isPlaying) Icons.Default.Pause
+                            else Icons.Default.PlayArrow,
                             null,
                             tint = gold
                         )
                     }
-
                     IconButton(onClick = onNext) {
                         Icon(Icons.Default.SkipNext, null, tint = Color.White)
                     }
@@ -352,7 +431,10 @@ fun PageContent(
 
             1 -> {
                 Text("UNIVERSAL PLAYER", color = gold)
-                Text("Sumber aktif: ${currentApp.ifBlank { "Tidak ada" }}", color = Color.White)
+                Text(
+                    "Sumber aktif: ${currentApp.ifBlank { "Tidak ada" }}",
+                    color = Color.White
+                )
 
                 Button(onClick = onMediaAccess) {
                     Text(
@@ -383,7 +465,7 @@ fun PageContent(
             }
         }
 
-        Spacer(Modifier.height(15.dp))
+        Spacer(Modifier.height(12.dp))
 
         OutlinedButton(onClick = onBack) {
             Text("KEMBALI KE MENU", color = gold)
