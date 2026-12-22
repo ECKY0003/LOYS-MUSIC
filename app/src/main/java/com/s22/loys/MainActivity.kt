@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,17 +54,35 @@ private val gold = Color(0xFFFFC857)
 
 class MainActivity : ComponentActivity() {
 
+    private var spotifyCallbackUri by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        spotifyCallbackUri = intent?.data
+
         setContent {
-            LoysApp()
+            LoysApp(
+                spotifyCallbackUri = spotifyCallbackUri,
+                onSpotifyCallbackHandled = {
+                    spotifyCallbackUri = null
+                }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        spotifyCallbackUri = intent.data
     }
 }
 
 @Composable
-fun LoysApp() {
+fun LoysApp(
+    spotifyCallbackUri: Uri?,
+    onSpotifyCallbackHandled: () -> Unit
+) {
 
     var page by remember { mutableIntStateOf(-1) }
     var selected by remember { mutableIntStateOf(0) }
@@ -70,6 +90,31 @@ fun LoysApp() {
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Spotify login callback
+    LaunchedEffect(spotifyCallbackUri) {
+
+        val uri = spotifyCallbackUri ?: return@LaunchedEffect
+
+        val result = SpotifyAuth.handleCallback(context, uri)
+
+        if (result == null) {
+            Toast.makeText(
+                context,
+                "Spotify berhasil terhubung!",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                result,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+
+        refresh++
+        onSpotifyCallbackHandled()
+    }
 
     val menuItems = listOf(
         "Now Playing",
@@ -765,16 +810,13 @@ fun CoverFlowScreen(
         Spacer(Modifier.height(12.dp))
 
         TextButton(onClick = onBack) {
-            Text(
-                "KEMBALI",
-                color = gold
-            )
+            Text("KEMBALI", color = gold)
         }
     }
 }
 
 @Composable
-fun rememberAlbumArtwork(uri: android.net.Uri): Bitmap? {
+fun rememberAlbumArtwork(uri: Uri): Bitmap? {
 
     val context = LocalContext.current
 
