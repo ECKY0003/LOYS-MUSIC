@@ -48,6 +48,7 @@ fun LoysPlayer() {
     var selectedMenu by remember { mutableIntStateOf(0) }
     var songTitle by remember { mutableStateOf("Nothing Playing") }
     var artist by remember { mutableStateOf("Select a music app") }
+    var currentApp by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
     var hasMediaAccess by remember { mutableStateOf(false) }
 
@@ -73,6 +74,7 @@ fun LoysPlayer() {
         while (true) {
             songTitle = LoysNotificationListener.songTitle
             artist = LoysNotificationListener.artist
+            currentApp = LoysNotificationListener.currentApp
             isPlaying = LoysNotificationListener.isPlaying
             albumArt = LoysNotificationListener.albumArt
 
@@ -127,6 +129,7 @@ fun LoysPlayer() {
                 letterSpacing = 3.sp
             )
 
+            // MENU
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,6 +180,7 @@ fun LoysPlayer() {
                 }
             }
 
+            // NOW PLAYING
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -260,6 +264,18 @@ fun LoysPlayer() {
                             overflow = TextOverflow.Ellipsis
                         )
 
+                        if (currentApp.isNotBlank()) {
+                            Spacer(Modifier.height(5.dp))
+
+                            Text(
+                                currentApp.uppercase(),
+                                color = Color(0xFF75C9FF),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                        }
+
                         Spacer(Modifier.height(8.dp))
 
                         Text(
@@ -301,6 +317,7 @@ fun LoysPlayer() {
                 }
             }
 
+            // CLICK WHEEL
             Box(
                 modifier = Modifier
                     .size(290.dp)
@@ -339,7 +356,9 @@ fun LoysPlayer() {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .clickable { selectedMenu = 0 }
+                        .clickable {
+                            selectedMenu = 0
+                        }
                         .padding(top = 25.dp)
                 )
 
