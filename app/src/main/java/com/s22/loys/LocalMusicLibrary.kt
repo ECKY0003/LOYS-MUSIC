@@ -3,7 +3,7 @@ package com.s22.loys
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.MediaPlayer
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -45,8 +45,8 @@ data class LocalSong(
     val uri: Uri
 )
 
-// Pemutar bersama agar tidak berhenti saat pindah halaman.
 object LocalMusicController {
+
     var currentSong by mutableStateOf<LocalSong?>(null)
         private set
 
@@ -56,75 +56,88 @@ object LocalMusicController {
     var songs by mutableStateOf<List<LocalSong>>(emptyList())
         private set
 
-    private var player: MediaPlayer? = null
-
     fun setSongs(list: List<LocalSong>) {
         songs = list
     }
 
-    fun play(song: LocalSong, context: android.content.Context) {
+    fun play(
+        song: LocalSong,
+        context: android.content.Context
+    ) {
         try {
-            player?.release()
-            player = MediaPlayer.create(context.applicationContext, song.uri)
+            val intent = Intent(
+                context,
+                LoysPlaybackService::class.java
+            ).apply {
+                action = LoysPlaybackService.ACTION_PLAY
+                putExtra(LoysPlaybackService.EXTRA_URI, song.uri)
+                putExtra(LoysPlaybackService.EXTRA_TITLE, song.title)
+                putExtra(LoysPlaybackService.EXTRA_ARTIST, song.artist)
+            }
 
-            if (player == null) {
-                isPlaying = false
-                return
+            if (Build.VERSION.SDK_INT >= 26) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
             }
 
             currentSong = song
+            isPlaying = true
 
-            player?.setOnCompletionListener {
-                next(context)
-            }
-
-            player?.start()
-            isPlaying = player?.isPlaying == true
         } catch (_: Exception) {
             isPlaying = false
         }
     }
 
-    fun toggle() {
-        try {
-            val p = player ?: return
-
-            if (p.isPlaying) {
-                p.pause()
-                isPlaying = false
-            } else {
-                p.start()
-                isPlaying = true
-            }
-        } catch (_: Exception) {
-            isPlaying = false
+    fun toggle(context: android.content.Context) {
+        val intent = Intent(
+            context,
+            LoysPlaybackService::class.java
+        ).apply {
+            action = LoysPlaybackService.ACTION_TOGGLE
         }
+
+        context.startService(intent)
+        isPlaying = !isPlaying
     }
 
     fun next(context: android.content.Context) {
-        val list = songs
-        if (list.isEmpty()) return
+        if (songs.isEmpty()) return
 
-        val index = list.indexOfFirst { it.id == currentSong?.id }
-        val nextIndex = if (index < 0) 0 else (index + 1) % list.size
+        val index = songs.indexOfFirst {
+            it.id == currentSong?.id
+        }
 
-        play(list[nextIndex], context)
+        val nextIndex =
+            if (index < 0) 0
+            else (index + 1) % songs.size
+
+        play(songs[nextIndex], context)
     }
 
     fun previous(context: android.content.Context) {
-        val list = songs
-        if (list.isEmpty()) return
+        if (songs.isEmpty()) return
 
-        val index = list.indexOfFirst { it.id == currentSong?.id }
+        val index = songs.indexOfFirst {
+            it.id == currentSong?.id
+        }
+
         val previousIndex =
-            if (index <= 0) list.lastIndex else index - 1
+            if (index <= 0) songs.lastIndex
+            else index - 1
 
-        play(list[previousIndex], context)
+        play(songs[previousIndex], context)
     }
 
-    fun release() {
-        player?.release()
-        player = null
+    fun stop(context: android.content.Context) {
+        val intent = Intent(
+            context,
+            LoysPlaybackService::class.java
+        ).apply {
+            action = LoysPlaybackService.ACTION_STOP
+        }
+
+        context.startService(intent)
         currentSong = null
         isPlaying = false
     }
@@ -170,6 +183,7 @@ fun LocalMusicLibrary(gold: Color) {
 
             songs = withContext(Dispatchers.IO) {
                 val result = mutableListOf<LocalSong>()
+
                 val collection =
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
@@ -195,15 +209,19 @@ fun LocalMusicLibrary(gold: Color) {
                     val idColumn = cursor.getColumnIndexOrThrow(
                         MediaStore.Audio.Media._ID
                     )
+
                     val titleColumn = cursor.getColumnIndexOrThrow(
                         MediaStore.Audio.Media.TITLE
                     )
+
                     val artistColumn = cursor.getColumnIndexOrThrow(
                         MediaStore.Audio.Media.ARTIST
                     )
+
                     val albumColumn = cursor.getColumnIndexOrThrow(
                         MediaStore.Audio.Media.ALBUM
                     )
+
                     val durationColumn = cursor.getColumnIndexOrThrow(
                         MediaStore.Audio.Media.DURATION
                     )
@@ -236,10 +254,6 @@ fun LocalMusicLibrary(gold: Color) {
             LocalMusicController.setSongs(songs)
             loading = false
         }
-    }
-
-    LaunchedEffect(songs) {
-        LocalMusicController.setSongs(songs)
     }
 
     val filteredSongs = songs.filter {
@@ -442,7 +456,7 @@ fun LocalMusicLibrary(gold: Color) {
 
                 IconButton(
                     onClick = {
-                        LocalMusicController.toggle()
+                        LocalMusicController.toggle(context)
                     }
                 ) {
                     Icon(
