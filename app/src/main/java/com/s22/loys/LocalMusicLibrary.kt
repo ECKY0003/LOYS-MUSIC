@@ -20,12 +20,13 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,91 @@ data class LocalSong(
     val uri: Uri
 )
 
+// Pemutar bersama agar tidak berhenti saat pindah halaman.
+object LocalMusicController {
+    var currentSong by mutableStateOf<LocalSong?>(null)
+        private set
+
+    var isPlaying by mutableStateOf(false)
+        private set
+
+    var songs by mutableStateOf<List<LocalSong>>(emptyList())
+        private set
+
+    private var player: MediaPlayer? = null
+
+    fun setSongs(list: List<LocalSong>) {
+        songs = list
+    }
+
+    fun play(song: LocalSong, context: android.content.Context) {
+        try {
+            player?.release()
+            player = MediaPlayer.create(context.applicationContext, song.uri)
+
+            if (player == null) {
+                isPlaying = false
+                return
+            }
+
+            currentSong = song
+
+            player?.setOnCompletionListener {
+                next(context)
+            }
+
+            player?.start()
+            isPlaying = player?.isPlaying == true
+        } catch (_: Exception) {
+            isPlaying = false
+        }
+    }
+
+    fun toggle() {
+        try {
+            val p = player ?: return
+
+            if (p.isPlaying) {
+                p.pause()
+                isPlaying = false
+            } else {
+                p.start()
+                isPlaying = true
+            }
+        } catch (_: Exception) {
+            isPlaying = false
+        }
+    }
+
+    fun next(context: android.content.Context) {
+        val list = songs
+        if (list.isEmpty()) return
+
+        val index = list.indexOfFirst { it.id == currentSong?.id }
+        val nextIndex = if (index < 0) 0 else (index + 1) % list.size
+
+        play(list[nextIndex], context)
+    }
+
+    fun previous(context: android.content.Context) {
+        val list = songs
+        if (list.isEmpty()) return
+
+        val index = list.indexOfFirst { it.id == currentSong?.id }
+        val previousIndex =
+            if (index <= 0) list.lastIndex else index - 1
+
+        play(list[previousIndex], context)
+    }
+
+    fun release() {
+        player?.release()
+        player = null
+        currentSong = null
+        isPlaying = false
+    }
+}
+
 @Composable
 fun LocalMusicLibrary(gold: Color) {
     val context = LocalContext.current
@@ -61,12 +147,15 @@ fun LocalMusicLibrary(gold: Color) {
         )
     }
 
-    var songs by remember { mutableStateOf<List<LocalSong>>(emptyList()) }
+    var songs by remember {
+        mutableStateOf<List<LocalSong>>(emptyList())
+    }
+
     var search by remember { mutableStateOf("") }
-    var currentSong by remember { mutableStateOf<LocalSong?>(null) }
-    var isPlaying by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    val currentSong = LocalMusicController.currentSong
+    val isPlaying = LocalMusicController.isPlaying
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
@@ -75,21 +164,14 @@ fun LocalMusicLibrary(gold: Color) {
             hasPermission = granted
         }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            player?.release()
-            player = null
-        }
-    }
-
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
             loading = true
 
             songs = withContext(Dispatchers.IO) {
                 val result = mutableListOf<LocalSong>()
-
-                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                val collection =
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
                 val projection = arrayOf(
                     MediaStore.Audio.Media._ID,
@@ -151,8 +233,13 @@ fun LocalMusicLibrary(gold: Color) {
                 result
             }
 
+            LocalMusicController.setSongs(songs)
             loading = false
         }
+    }
+
+    LaunchedEffect(songs) {
+        LocalMusicController.setSongs(songs)
     }
 
     val filteredSongs = songs.filter {
@@ -185,11 +272,9 @@ fun LocalMusicLibrary(gold: Color) {
 
         if (!hasPermission) {
             Text(
-                "LOYS membutuhkan izin untuk membaca koleksi musik di perangkat.",
+                "LOYS membutuhkan izin membaca musik perangkat.",
                 color = Color.White
             )
-
-            Spacer(Modifier.height(12.dp))
 
             Button(
                 onClick = {
@@ -215,7 +300,8 @@ fun LocalMusicLibrary(gold: Color) {
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
                     focusedBorderColor = gold,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                    unfocusedBorderColor =
+                        Color.White.copy(alpha = 0.3f),
                     cursorColor = gold
                 )
             )
@@ -236,14 +322,17 @@ fun LocalMusicLibrary(gold: Color) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 390.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .heightIn(max = 350.dp),
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp)
                 ) {
                     items(
                         filteredSongs,
                         key = { it.id }
                     ) { song ->
-                        val selected = currentSong?.id == song.id
+
+                        val selected =
+                            currentSong?.id == song.id
 
                         Row(
                             modifier = Modifier
@@ -252,33 +341,22 @@ fun LocalMusicLibrary(gold: Color) {
                                 .background(
                                     if (selected)
                                         gold.copy(alpha = 0.15f)
-                                    else Color.White.copy(alpha = 0.05f)
+                                    else
+                                        Color.White.copy(alpha = 0.05f)
                                 )
                                 .clickable {
-                                    try {
-                                        player?.release()
-                                        player = MediaPlayer.create(
-                                            context,
-                                            song.uri
-                                        )
-
-                                        currentSong = song
-                                        player?.setOnCompletionListener {
-                                            isPlaying = false
-                                        }
-
-                                        isPlaying =
-                                            player?.isPlaying == true
-                                    } catch (_: Exception) {
-                                        isPlaying = false
-                                    }
+                                    LocalMusicController.play(
+                                        song,
+                                        context
+                                    )
                                 }
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment =
+                                Alignment.CenterVertically
                         ) {
                             Icon(
                                 Icons.Default.Album,
-                                contentDescription = null,
+                                null,
                                 tint = gold,
                                 modifier = Modifier.size(38.dp)
                             )
@@ -305,22 +383,14 @@ fun LocalMusicLibrary(gold: Color) {
                                 )
                             }
 
-                            if (selected) {
-                                Icon(
-                                    if (isPlaying)
-                                        Icons.Default.Pause
-                                    else
-                                        Icons.Default.PlayArrow,
-                                    contentDescription = "Play Pause",
-                                    tint = gold
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.5f)
-                                )
-                            }
+                            Icon(
+                                if (selected && isPlaying)
+                                    Icons.Default.Pause
+                                else
+                                    Icons.Default.PlayArrow,
+                                null,
+                                tint = gold
+                            )
                         }
                     }
                 }
@@ -344,33 +414,35 @@ fun LocalMusicLibrary(gold: Color) {
             )
 
             Text(
-                currentSong!!.title,
+                currentSong.title,
                 color = Color.White,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                currentSong!!.artist,
+                currentSong.artist,
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp
             )
-
-            Spacer(Modifier.height(10.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = {
-                        player?.let {
-                            if (it.isPlaying) {
-                                it.pause()
-                                isPlaying = false
-                            } else {
-                                it.start()
-                                isPlaying = true
-                            }
-                        }
+                        LocalMusicController.previous(context)
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.SkipPrevious,
+                        null,
+                        tint = Color.White
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        LocalMusicController.toggle()
                     }
                 ) {
                     Icon(
@@ -378,8 +450,20 @@ fun LocalMusicLibrary(gold: Color) {
                             Icons.Default.Pause
                         else
                             Icons.Default.PlayArrow,
-                        contentDescription = "Play Pause",
+                        null,
                         tint = gold
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        LocalMusicController.next(context)
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.SkipNext,
+                        null,
+                        tint = Color.White
                     )
                 }
 
