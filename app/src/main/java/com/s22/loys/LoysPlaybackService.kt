@@ -57,7 +57,7 @@ class LoysPlaybackService : Service() {
                 if (uri == null) {
                     stopPlayback()
                     stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopSelf(startId)
                     return START_NOT_STICKY
                 }
 
@@ -92,7 +92,10 @@ class LoysPlaybackService : Service() {
     @Suppress("DEPRECATION")
     private fun getSongUri(intent: Intent): Uri? {
         return if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
+            intent.getParcelableExtra(
+                EXTRA_URI,
+                Uri::class.java
+            )
         } else {
             intent.getParcelableExtra(EXTRA_URI)
         }
@@ -108,7 +111,9 @@ class LoysPlaybackService : Service() {
                 null,
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setContentType(
+                        AudioAttributes.CONTENT_TYPE_MUSIC
+                    )
                     .build(),
                 0
             )
@@ -193,6 +198,7 @@ class LoysPlaybackService : Service() {
     private fun broadcastState() {
         val intent = Intent(ACTION_STATE_CHANGED).apply {
             setPackage(packageName)
+
             putExtra(EXTRA_TITLE, songTitle)
             putExtra(EXTRA_ARTIST, songArtist)
             putExtra(EXTRA_IS_PLAYING, isPlaying)
@@ -203,6 +209,7 @@ class LoysPlaybackService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "LOYS Music Playback",
@@ -246,6 +253,7 @@ class LoysPlaybackService : Service() {
     }
 
     private fun buildNotification(): Notification {
+
         val toggleIcon = if (isPlaying) {
             android.R.drawable.ic_media_pause
         } else {
@@ -309,3 +317,4 @@ class LoysPlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
