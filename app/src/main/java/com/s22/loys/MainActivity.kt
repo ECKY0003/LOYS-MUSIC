@@ -60,7 +60,7 @@ fun LoysPlayer() {
     )
 
     val gold = Color(0xFFFFC857)
-    val glass = Color.White.copy(alpha = 0.09f)
+    val glass = Color.White.copy(alpha = 0.10f)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,7 +101,7 @@ fun LoysPlayer() {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 24.dp),
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -125,7 +125,7 @@ fun LoysPlayer() {
                     .shadow(18.dp, RoundedCornerShape(26.dp))
                     .clip(RoundedCornerShape(26.dp))
                     .background(glass)
-                    .padding(14.dp)
+                    .padding(18.dp)
             ) {
                 menus.forEachIndexed { index, menu ->
                     Row(
@@ -138,14 +138,14 @@ fun LoysPlayer() {
                                 else Color.Transparent
                             )
                             .clickable { selectedMenu = index }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             menu,
                             color = if (selectedMenu == index)
                                 gold else Color.White,
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             fontWeight = if (selectedMenu == index)
                                 FontWeight.Bold else FontWeight.Normal
                         )
@@ -280,7 +280,7 @@ fun LoysPlayer() {
 
             Box(
                 modifier = Modifier
-                    .size(280.dp)
+                    .size(290.dp)
                     .shadow(24.dp, CircleShape)
                     .clip(CircleShape)
                     .background(
@@ -317,7 +317,7 @@ fun LoysPlayer() {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .clickable { selectedMenu = 0 }
-                        .padding(top = 23.dp)
+                        .padding(top = 25.dp)
                 )
 
                 IconButton(
@@ -365,7 +365,7 @@ fun LoysPlayer() {
 
                 Box(
                     modifier = Modifier
-                        .size(108.dp)
+                        .size(112.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
@@ -397,8 +397,6 @@ fun LoysPlayer() {
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp
             )
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
