@@ -20,6 +20,7 @@ class LoysNotificationListener : NotificationListenerService() {
         var artist = "Select a music app"
         var isPlaying = false
         var albumArt: Bitmap? = null
+        var currentApp = ""
 
         const val ACTION_UPDATE = "com.s22.loys.MEDIA_UPDATE"
 
@@ -34,6 +35,24 @@ class LoysNotificationListener : NotificationListenerService() {
 
         fun previous() {
             controller?.transportControls?.skipToPrevious()
+        }
+    }
+
+    private var registeredController: MediaController? = null
+
+    private val mediaCallback = object : MediaController.Callback() {
+
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            updateMusic()
+        }
+
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            updateMusic()
+        }
+
+        override fun onSessionDestroyed() {
+            registeredController = null
+            updateMusic()
         }
     }
 
@@ -63,9 +82,30 @@ class LoysNotificationListener : NotificationListenerService() {
                 )
             )
 
-            val session = sessions.firstOrNull {
-                it.playbackState?.state == PlaybackState.STATE_PLAYING
-            } ?: sessions.firstOrNull()
+            val preferredPackages = listOf(
+                "com.google.android.apps.youtube.music",
+                "com.spotify.music"
+            )
+
+            val session =
+                sessions.firstOrNull {
+                    it.packageName in preferredPackages &&
+                    it.playbackState?.state == PlaybackState.STATE_PLAYING
+                }
+                ?: sessions.firstOrNull {
+                    it.playbackState?.state == PlaybackState.STATE_PLAYING
+                }
+                ?: sessions.firstOrNull {
+                    it.packageName in preferredPackages
+                }
+                ?: sessions.firstOrNull()
+
+            if (registeredController?.sessionToken != session?.sessionToken) {
+                registeredController?.unregisterCallback(mediaCallback)
+                registeredController = session
+
+                registeredController?.registerCallback(mediaCallback)
+            }
 
             controller = session
 
@@ -86,20 +126,35 @@ class LoysNotificationListener : NotificationListenerService() {
                     MediaMetadata.METADATA_KEY_ART
                 )
 
+            currentApp = when (session?.packageName) {
+                "com.google.android.apps.youtube.music" -> "YouTube Music"
+                "com.spotify.music" -> "Spotify"
+                else -> session?.packageName ?: ""
+            }
+
             isPlaying =
                 session?.playbackState?.state ==
                     PlaybackState.STATE_PLAYING
 
         } catch (e: SecurityException) {
+            registeredController?.unregisterCallback(mediaCallback)
+            registeredController = null
             controller = null
             songTitle = "Media Access Required"
             artist = "Enable notification access"
             albumArt = null
+            currentApp = ""
             isPlaying = false
         }
 
         sendBroadcast(
             Intent(ACTION_UPDATE).setPackage(packageName)
         )
+    }
+
+    override fun onDestroy() {
+        registeredController?.unregisterCallback(mediaCallback)
+        registeredController = null
+        super.onDestroy()
     }
 }
