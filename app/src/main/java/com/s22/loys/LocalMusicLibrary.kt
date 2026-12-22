@@ -2,8 +2,10 @@
 package com.s22.loys
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -64,34 +66,30 @@ object LocalMusicController {
         isPlaying = playing
     }
 
-    fun play(
-        song: LocalSong,
-        context: Context
-    ) {
+    fun play(song: LocalSong, context: Context) {
+        val intent = Intent(
+            context,
+            LoysPlaybackService::class.java
+        ).apply {
+            action = LoysPlaybackService.ACTION_PLAY
+
+            putExtra(
+                LoysPlaybackService.EXTRA_URI,
+                song.uri
+            )
+
+            putExtra(
+                LoysPlaybackService.EXTRA_TITLE,
+                song.title
+            )
+
+            putExtra(
+                LoysPlaybackService.EXTRA_ARTIST,
+                song.artist
+            )
+        }
+
         try {
-
-            val intent = Intent(
-                context,
-                LoysPlaybackService::class.java
-            ).apply {
-                action = LoysPlaybackService.ACTION_PLAY
-
-                putExtra(
-                    LoysPlaybackService.EXTRA_URI,
-                    song.uri
-                )
-
-                putExtra(
-                    LoysPlaybackService.EXTRA_TITLE,
-                    song.title
-                )
-
-                putExtra(
-                    LoysPlaybackService.EXTRA_ARTIST,
-                    song.artist
-                )
-            }
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -99,14 +97,12 @@ object LocalMusicController {
             }
 
             currentSong = song
-
         } catch (_: Exception) {
             isPlaying = false
         }
     }
 
     fun toggle(context: Context) {
-
         val intent = Intent(
             context,
             LoysPlaybackService::class.java
@@ -122,7 +118,6 @@ object LocalMusicController {
     }
 
     fun next(context: Context) {
-
         if (songs.isEmpty()) return
 
         val index = songs.indexOfFirst {
@@ -139,7 +134,6 @@ object LocalMusicController {
     }
 
     fun previous(context: Context) {
-
         if (songs.isEmpty()) return
 
         val index = songs.indexOfFirst {
@@ -156,7 +150,6 @@ object LocalMusicController {
     }
 
     fun stop(context: Context) {
-
         val intent = Intent(
             context,
             LoysPlaybackService::class.java
@@ -207,6 +200,47 @@ fun LocalMusicLibrary(gold: Color) {
     val currentSong = LocalMusicController.currentSong
     val isPlaying = LocalMusicController.isPlaying
 
+    // Sinkronisasi status dengan Playback Service.
+    DisposableEffect(context) {
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?
+            ) {
+                if (intent?.action ==
+                    LoysPlaybackService.ACTION_STATE_CHANGED
+                ) {
+                    val playing = intent.getBooleanExtra(
+                        LoysPlaybackService.EXTRA_IS_PLAYING,
+                        false
+                    )
+
+                    LocalMusicController.updatePlaybackState(playing)
+                }
+            }
+        }
+
+        val filter = IntentFilter(
+            LoysPlaybackService.ACTION_STATE_CHANGED
+        )
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(
+                receiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+
+        onDispose {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
     val permissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -221,7 +255,6 @@ fun LocalMusicLibrary(gold: Color) {
         loading = true
 
         try {
-
             val result = withContext(Dispatchers.IO) {
 
                 val musicList = mutableListOf<LocalSong>()
@@ -275,18 +308,13 @@ fun LocalMusicLibrary(gold: Color) {
                         musicList.add(
                             LocalSong(
                                 id = id,
-
                                 title = cursor.getString(titleColumn)
                                     ?: "Unknown Title",
-
                                 artist = cursor.getString(artistColumn)
                                     ?: "Unknown Artist",
-
                                 album = cursor.getString(albumColumn)
                                     ?: "Unknown Album",
-
                                 duration = cursor.getLong(durationColumn),
-
                                 uri = Uri.withAppendedPath(
                                     collection,
                                     id.toString()
@@ -300,21 +328,16 @@ fun LocalMusicLibrary(gold: Color) {
             }
 
             songs = result
-
             LocalMusicController.setSongs(result)
 
         } catch (_: Exception) {
-
             songs = emptyList()
-
         } finally {
-
             loading = false
         }
     }
 
     val filteredSongs = songs.filter { song ->
-
         song.title.contains(search, ignoreCase = true) ||
         song.artist.contains(search, ignoreCase = true) ||
         song.album.contains(search, ignoreCase = true)
@@ -389,14 +412,10 @@ fun LocalMusicLibrary(gold: Color) {
             when {
 
                 loading -> {
-
-                    CircularProgressIndicator(
-                        color = gold
-                    )
+                    CircularProgressIndicator(color = gold)
                 }
 
                 filteredSongs.isEmpty() -> {
-
                     Text(
                         if (songs.isEmpty()) {
                             "Belum ada lagu lokal yang ditemukan."
@@ -408,7 +427,6 @@ fun LocalMusicLibrary(gold: Color) {
                 }
 
                 else -> {
-
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -428,16 +446,12 @@ fun LocalMusicLibrary(gold: Color) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(
-                                        RoundedCornerShape(14.dp)
-                                    )
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (selected) {
                                             gold.copy(alpha = 0.15f)
                                         } else {
-                                            Color.White.copy(
-                                                alpha = 0.05f
-                                            )
+                                            Color.White.copy(alpha = 0.05f)
                                         }
                                     )
                                     .clickable {
@@ -463,7 +477,6 @@ fun LocalMusicLibrary(gold: Color) {
                                 Column(
                                     modifier = Modifier.weight(1f)
                                 ) {
-
                                     Text(
                                         song.title,
                                         color = Color.White,
@@ -474,9 +487,7 @@ fun LocalMusicLibrary(gold: Color) {
 
                                     Text(
                                         song.artist,
-                                        color = Color.White.copy(
-                                            alpha = 0.6f
-                                        ),
+                                        color = Color.White.copy(alpha = 0.6f),
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -573,11 +584,7 @@ fun LocalMusicLibrary(gold: Color) {
                 }
 
                 Text(
-                    if (isPlaying) {
-                        "Sedang diputar"
-                    } else {
-                        "Dijeda"
-                    },
+                    if (isPlaying) "Sedang diputar" else "Dijeda",
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
