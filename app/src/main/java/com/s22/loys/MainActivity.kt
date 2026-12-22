@@ -1004,18 +1004,9 @@ fun PageContent(
                 )
             }
 
+            // Spotify Playlists
             4 -> {
-
-                Icon(
-                    Icons.Default.QueueMusic,
-                    null,
-                    tint = gold
-                )
-
-                Text(
-                    "PLAYLISTS",
-                    color = Color.White
-                )
+                SpotifyPlaylistsScreen(gold = gold)
             }
 
             5 -> {
