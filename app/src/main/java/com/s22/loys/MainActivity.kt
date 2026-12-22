@@ -1,7 +1,10 @@
 
 package com.s22.loys
 
+import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -21,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,9 @@ fun LoysPlayer() {
     var songTitle by remember { mutableStateOf("Nothing Playing") }
     var artist by remember { mutableStateOf("Select a music app") }
     var isPlaying by remember { mutableStateOf(false) }
+    var hasMediaAccess by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
 
     val menus = listOf(
         "Now Playing",
@@ -60,6 +67,19 @@ fun LoysPlayer() {
             songTitle = LoysNotificationListener.songTitle
             artist = LoysNotificationListener.artist
             isPlaying = LoysNotificationListener.isPlaying
+
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                "enabled_notification_listeners"
+            )
+
+            hasMediaAccess = enabled?.contains(
+                ComponentName(
+                    context,
+                    LoysNotificationListener::class.java
+                ).flattenToString()
+            ) == true
+
             delay(800)
         }
     }
@@ -227,6 +247,34 @@ fun LoysPlayer() {
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Button(
+                    onClick = {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (hasMediaAccess)
+                            Color(0xFF245C49)
+                        else gold,
+                        contentColor = if (hasMediaAccess)
+                            Color.White
+                        else Color(0xFF101820)
+                    )
+                ) {
+                    Text(
+                        if (hasMediaAccess)
+                            "MEDIA ACCESS AKTIF"
+                        else
+                            "AKTIFKAN AKSES MEDIA"
+                    )
                 }
             }
 
