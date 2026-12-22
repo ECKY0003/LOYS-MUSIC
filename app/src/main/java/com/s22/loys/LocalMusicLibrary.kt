@@ -2,8 +2,9 @@
 package com.s22.loys
 
 import android.Manifest
-import android.content.pm.PackageManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -60,36 +60,53 @@ object LocalMusicController {
         songs = list
     }
 
+    fun updatePlaybackState(playing: Boolean) {
+        isPlaying = playing
+    }
+
     fun play(
         song: LocalSong,
-        context: android.content.Context
+        context: Context
     ) {
         try {
+
             val intent = Intent(
                 context,
                 LoysPlaybackService::class.java
             ).apply {
                 action = LoysPlaybackService.ACTION_PLAY
-                putExtra(LoysPlaybackService.EXTRA_URI, song.uri)
-                putExtra(LoysPlaybackService.EXTRA_TITLE, song.title)
-                putExtra(LoysPlaybackService.EXTRA_ARTIST, song.artist)
+
+                putExtra(
+                    LoysPlaybackService.EXTRA_URI,
+                    song.uri
+                )
+
+                putExtra(
+                    LoysPlaybackService.EXTRA_TITLE,
+                    song.title
+                )
+
+                putExtra(
+                    LoysPlaybackService.EXTRA_ARTIST,
+                    song.artist
+                )
             }
 
-            if (Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
             }
 
             currentSong = song
-            isPlaying = true
 
         } catch (_: Exception) {
             isPlaying = false
         }
     }
 
-    fun toggle(context: android.content.Context) {
+    fun toggle(context: Context) {
+
         val intent = Intent(
             context,
             LoysPlaybackService::class.java
@@ -97,39 +114,49 @@ object LocalMusicController {
             action = LoysPlaybackService.ACTION_TOGGLE
         }
 
-        context.startService(intent)
-        isPlaying = !isPlaying
+        try {
+            context.startService(intent)
+        } catch (_: Exception) {
+            isPlaying = false
+        }
     }
 
-    fun next(context: android.content.Context) {
+    fun next(context: Context) {
+
         if (songs.isEmpty()) return
 
         val index = songs.indexOfFirst {
             it.id == currentSong?.id
         }
 
-        val nextIndex =
-            if (index < 0) 0
-            else (index + 1) % songs.size
+        val nextIndex = if (index < 0) {
+            0
+        } else {
+            (index + 1) % songs.size
+        }
 
         play(songs[nextIndex], context)
     }
 
-    fun previous(context: android.content.Context) {
+    fun previous(context: Context) {
+
         if (songs.isEmpty()) return
 
         val index = songs.indexOfFirst {
             it.id == currentSong?.id
         }
 
-        val previousIndex =
-            if (index <= 0) songs.lastIndex
-            else index - 1
+        val previousIndex = if (index <= 0) {
+            songs.lastIndex
+        } else {
+            index - 1
+        }
 
         play(songs[previousIndex], context)
     }
 
-    fun stop(context: android.content.Context) {
+    fun stop(context: Context) {
+
         val intent = Intent(
             context,
             LoysPlaybackService::class.java
@@ -137,7 +164,11 @@ object LocalMusicController {
             action = LoysPlaybackService.ACTION_STOP
         }
 
-        context.startService(intent)
+        try {
+            context.startService(intent)
+        } catch (_: Exception) {
+        }
+
         currentSong = null
         isPlaying = false
     }
@@ -145,6 +176,7 @@ object LocalMusicController {
 
 @Composable
 fun LocalMusicLibrary(gold: Color) {
+
     val context = LocalContext.current
 
     val permission = if (Build.VERSION.SDK_INT >= 33) {
@@ -164,8 +196,13 @@ fun LocalMusicLibrary(gold: Color) {
         mutableStateOf<List<LocalSong>>(emptyList())
     }
 
-    var search by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
+    var search by remember {
+        mutableStateOf("")
+    }
+
+    var loading by remember {
+        mutableStateOf(false)
+    }
 
     val currentSong = LocalMusicController.currentSong
     val isPlaying = LocalMusicController.isPlaying
@@ -178,11 +215,16 @@ fun LocalMusicLibrary(gold: Color) {
         }
 
     LaunchedEffect(hasPermission) {
-        if (hasPermission) {
-            loading = true
 
-            songs = withContext(Dispatchers.IO) {
-                val result = mutableListOf<LocalSong>()
+        if (!hasPermission) return@LaunchedEffect
+
+        loading = true
+
+        try {
+
+            val result = withContext(Dispatchers.IO) {
+
+                val musicList = mutableListOf<LocalSong>()
 
                 val collection =
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -227,18 +269,24 @@ fun LocalMusicLibrary(gold: Color) {
                     )
 
                     while (cursor.moveToNext()) {
+
                         val id = cursor.getLong(idColumn)
 
-                        result.add(
+                        musicList.add(
                             LocalSong(
                                 id = id,
+
                                 title = cursor.getString(titleColumn)
                                     ?: "Unknown Title",
+
                                 artist = cursor.getString(artistColumn)
                                     ?: "Unknown Artist",
+
                                 album = cursor.getString(albumColumn)
                                     ?: "Unknown Album",
+
                                 duration = cursor.getLong(durationColumn),
+
                                 uri = Uri.withAppendedPath(
                                     collection,
                                     id.toString()
@@ -248,18 +296,28 @@ fun LocalMusicLibrary(gold: Color) {
                     }
                 }
 
-                result
+                musicList
             }
 
-            LocalMusicController.setSongs(songs)
+            songs = result
+
+            LocalMusicController.setSongs(result)
+
+        } catch (_: Exception) {
+
+            songs = emptyList()
+
+        } finally {
+
             loading = false
         }
     }
 
-    val filteredSongs = songs.filter {
-        it.title.contains(search, ignoreCase = true) ||
-        it.artist.contains(search, ignoreCase = true) ||
-        it.album.contains(search, ignoreCase = true)
+    val filteredSongs = songs.filter { song ->
+
+        song.title.contains(search, ignoreCase = true) ||
+        song.artist.contains(search, ignoreCase = true) ||
+        song.album.contains(search, ignoreCase = true)
     }
 
     Column(
@@ -269,6 +327,7 @@ fun LocalMusicLibrary(gold: Color) {
             .background(Color.White.copy(alpha = 0.08f))
             .padding(16.dp)
     ) {
+
         Text(
             "MUSIC LIBRARY",
             color = gold,
@@ -285,6 +344,7 @@ fun LocalMusicLibrary(gold: Color) {
         Spacer(Modifier.height(16.dp))
 
         if (!hasPermission) {
+
             Text(
                 "LOYS membutuhkan izin membaca musik perangkat.",
                 color = Color.White
@@ -301,10 +361,14 @@ fun LocalMusicLibrary(gold: Color) {
             ) {
                 Text("IZINKAN AKSES MUSIK")
             }
+
         } else {
+
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it },
+                onValueChange = {
+                    search = it
+                },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
                     Text("Cari lagu atau artis...")
@@ -322,89 +386,113 @@ fun LocalMusicLibrary(gold: Color) {
 
             Spacer(Modifier.height(14.dp))
 
-            if (loading) {
-                CircularProgressIndicator(color = gold)
-            } else if (filteredSongs.isEmpty()) {
-                Text(
-                    if (songs.isEmpty())
-                        "Belum ada lagu lokal yang ditemukan."
-                    else
-                        "Lagu tidak ditemukan.",
-                    color = Color.White.copy(alpha = 0.65f)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 350.dp),
-                    verticalArrangement =
-                        Arrangement.spacedBy(8.dp)
-                ) {
-                    items(
-                        filteredSongs,
-                        key = { it.id }
-                    ) { song ->
+            when {
 
-                        val selected =
-                            currentSong?.id == song.id
+                loading -> {
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected)
-                                        gold.copy(alpha = 0.15f)
-                                    else
-                                        Color.White.copy(alpha = 0.05f)
+                    CircularProgressIndicator(
+                        color = gold
+                    )
+                }
+
+                filteredSongs.isEmpty() -> {
+
+                    Text(
+                        if (songs.isEmpty()) {
+                            "Belum ada lagu lokal yang ditemukan."
+                        } else {
+                            "Lagu tidak ditemukan."
+                        },
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
+                }
+
+                else -> {
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 350.dp),
+                        verticalArrangement =
+                            Arrangement.spacedBy(8.dp)
+                    ) {
+
+                        items(
+                            items = filteredSongs,
+                            key = { it.id }
+                        ) { song ->
+
+                            val selected =
+                                currentSong?.id == song.id
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .background(
+                                        if (selected) {
+                                            gold.copy(alpha = 0.15f)
+                                        } else {
+                                            Color.White.copy(
+                                                alpha = 0.05f
+                                            )
+                                        }
+                                    )
+                                    .clickable {
+                                        LocalMusicController.play(
+                                            song,
+                                            context
+                                        )
+                                    }
+                                    .padding(12.dp),
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+
+                                Icon(
+                                    Icons.Default.Album,
+                                    contentDescription = null,
+                                    tint = gold,
+                                    modifier = Modifier.size(38.dp)
                                 )
-                                .clickable {
-                                    LocalMusicController.play(
-                                        song,
-                                        context
+
+                                Spacer(Modifier.width(12.dp))
+
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+
+                                    Text(
+                                        song.title,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    Text(
+                                        song.artist,
+                                        color = Color.White.copy(
+                                            alpha = 0.6f
+                                        ),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                .padding(12.dp),
-                            verticalAlignment =
-                                Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Album,
-                                null,
-                                tint = gold,
-                                modifier = Modifier.size(38.dp)
-                            )
 
-                            Spacer(Modifier.width(12.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    song.title,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Text(
-                                    song.artist,
-                                    color = Color.White.copy(alpha = 0.6f),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                Icon(
+                                    if (selected && isPlaying) {
+                                        Icons.Default.Pause
+                                    } else {
+                                        Icons.Default.PlayArrow
+                                    },
+                                    contentDescription = null,
+                                    tint = gold
                                 )
                             }
-
-                            Icon(
-                                if (selected && isPlaying)
-                                    Icons.Default.Pause
-                                else
-                                    Icons.Default.PlayArrow,
-                                null,
-                                tint = gold
-                            )
                         }
                     }
                 }
@@ -412,6 +500,7 @@ fun LocalMusicLibrary(gold: Color) {
         }
 
         if (currentSong != null) {
+
             Spacer(Modifier.height(16.dp))
 
             HorizontalDivider(
@@ -442,6 +531,7 @@ fun LocalMusicLibrary(gold: Color) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 IconButton(
                     onClick = {
                         LocalMusicController.previous(context)
@@ -449,7 +539,7 @@ fun LocalMusicLibrary(gold: Color) {
                 ) {
                     Icon(
                         Icons.Default.SkipPrevious,
-                        null,
+                        contentDescription = "Previous",
                         tint = Color.White
                     )
                 }
@@ -460,11 +550,12 @@ fun LocalMusicLibrary(gold: Color) {
                     }
                 ) {
                     Icon(
-                        if (isPlaying)
+                        if (isPlaying) {
                             Icons.Default.Pause
-                        else
-                            Icons.Default.PlayArrow,
-                        null,
+                        } else {
+                            Icons.Default.PlayArrow
+                        },
+                        contentDescription = "Play Pause",
                         tint = gold
                     )
                 }
@@ -476,13 +567,17 @@ fun LocalMusicLibrary(gold: Color) {
                 ) {
                     Icon(
                         Icons.Default.SkipNext,
-                        null,
+                        contentDescription = "Next",
                         tint = Color.White
                     )
                 }
 
                 Text(
-                    if (isPlaying) "Sedang diputar" else "Dijeda",
+                    if (isPlaying) {
+                        "Sedang diputar"
+                    } else {
+                        "Dijeda"
+                    },
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
