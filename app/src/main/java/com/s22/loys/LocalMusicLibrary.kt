@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -73,20 +76,9 @@ object LocalMusicController {
         ).apply {
             action = LoysPlaybackService.ACTION_PLAY
 
-            putExtra(
-                LoysPlaybackService.EXTRA_URI,
-                song.uri
-            )
-
-            putExtra(
-                LoysPlaybackService.EXTRA_TITLE,
-                song.title
-            )
-
-            putExtra(
-                LoysPlaybackService.EXTRA_ARTIST,
-                song.artist
-            )
+            putExtra(LoysPlaybackService.EXTRA_URI, song.uri)
+            putExtra(LoysPlaybackService.EXTRA_TITLE, song.title)
+            putExtra(LoysPlaybackService.EXTRA_ARTIST, song.artist)
         }
 
         try {
@@ -97,6 +89,7 @@ object LocalMusicController {
             }
 
             currentSong = song
+
         } catch (_: Exception) {
             isPlaying = false
         }
@@ -171,6 +164,7 @@ object LocalMusicController {
 fun LocalMusicLibrary(gold: Color) {
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val permission = if (Build.VERSION.SDK_INT >= 33) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -183,6 +177,10 @@ fun LocalMusicLibrary(gold: Color) {
             context.checkSelfPermission(permission) ==
                 PackageManager.PERMISSION_GRANTED
         )
+    }
+
+    var permissionRefresh by remember {
+        mutableIntStateOf(0)
     }
 
     var songs by remember {
@@ -200,10 +198,32 @@ fun LocalMusicLibrary(gold: Color) {
     val currentSong = LocalMusicController.currentSong
     val isPlaying = LocalMusicController.isPlaying
 
-    // Sinkronisasi status dengan Playback Service.
+    // Periksa ulang izin ketika aplikasi kembali aktif.
+    DisposableEffect(lifecycleOwner) {
+
+        val observer = LifecycleEventObserver { _, event ->
+
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPermission =
+                    context.checkSelfPermission(permission) ==
+                        PackageManager.PERMISSION_GRANTED
+
+                permissionRefresh++
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Sinkronisasi status pemutaran dengan Service.
     DisposableEffect(context) {
 
         val receiver = object : BroadcastReceiver() {
+
             override fun onReceive(
                 context: Context?,
                 intent: Intent?
@@ -245,16 +265,27 @@ fun LocalMusicLibrary(gold: Color) {
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
+
             hasPermission = granted
+
+            if (granted) {
+                permissionRefresh++
+            }
         }
 
-    LaunchedEffect(hasPermission) {
+    // Membaca daftar musik perangkat.
+    LaunchedEffect(hasPermission, permissionRefresh) {
 
-        if (!hasPermission) return@LaunchedEffect
+        if (!hasPermission) {
+            songs = emptyList()
+            LocalMusicController.setSongs(emptyList())
+            return@LaunchedEffect
+        }
 
         loading = true
 
         try {
+
             val result = withContext(Dispatchers.IO) {
 
                 val musicList = mutableListOf<LocalSong>()
@@ -310,11 +341,15 @@ fun LocalMusicLibrary(gold: Color) {
                                 id = id,
                                 title = cursor.getString(titleColumn)
                                     ?: "Unknown Title",
+
                                 artist = cursor.getString(artistColumn)
                                     ?: "Unknown Artist",
+
                                 album = cursor.getString(albumColumn)
                                     ?: "Unknown Album",
+
                                 duration = cursor.getLong(durationColumn),
+
                                 uri = Uri.withAppendedPath(
                                     collection,
                                     id.toString()
@@ -331,13 +366,17 @@ fun LocalMusicLibrary(gold: Color) {
             LocalMusicController.setSongs(result)
 
         } catch (_: Exception) {
+
             songs = emptyList()
+            LocalMusicController.setSongs(emptyList())
+
         } finally {
             loading = false
         }
     }
 
     val filteredSongs = songs.filter { song ->
+
         song.title.contains(search, ignoreCase = true) ||
         song.artist.contains(search, ignoreCase = true) ||
         song.album.contains(search, ignoreCase = true)
@@ -427,6 +466,7 @@ fun LocalMusicLibrary(gold: Color) {
                 }
 
                 else -> {
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -477,6 +517,7 @@ fun LocalMusicLibrary(gold: Color) {
                                 Column(
                                     modifier = Modifier.weight(1f)
                                 ) {
+
                                     Text(
                                         song.title,
                                         color = Color.White,
@@ -584,7 +625,11 @@ fun LocalMusicLibrary(gold: Color) {
                 }
 
                 Text(
-                    if (isPlaying) "Sedang diputar" else "Dijeda",
+                    if (isPlaying) {
+                        "Sedang diputar"
+                    } else {
+                        "Dijeda"
+                    },
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 12.sp
                 )
