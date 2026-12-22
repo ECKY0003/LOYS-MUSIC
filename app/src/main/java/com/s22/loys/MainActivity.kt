@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 private val gold = Color(0xFFFFC857)
 
@@ -66,7 +71,6 @@ fun LoysApp() {
         "Settings"
     )
 
-    // Meminta izin notifikasi Android 13+
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -76,7 +80,6 @@ fun LoysApp() {
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
-
             val permission =
                 Manifest.permission.POST_NOTIFICATIONS
 
@@ -89,7 +92,6 @@ fun LoysApp() {
         }
     }
 
-    // Memperbarui tampilan ketika kembali dari pengaturan Android
     DisposableEffect(lifecycleOwner) {
 
         val observer = LifecycleEventObserver { _, event ->
@@ -105,36 +107,37 @@ fun LoysApp() {
         }
     }
 
-    // Menerima perubahan status pemutar musik
     DisposableEffect(context) {
 
-        val receiver = object : android.content.BroadcastReceiver() {
+        val receiver =
+            object : android.content.BroadcastReceiver() {
 
-            override fun onReceive(
-                context: android.content.Context?,
-                intent: Intent?
-            ) {
-
-                if (
-                    intent?.action ==
-                    LoysPlaybackService.ACTION_STATE_CHANGED
+                override fun onReceive(
+                    context: android.content.Context?,
+                    intent: Intent?
                 ) {
-                    LocalMusicController.updatePlaybackState(
-                        intent.getBooleanExtra(
-                            LoysPlaybackService.EXTRA_IS_PLAYING,
-                            false
+
+                    if (
+                        intent?.action ==
+                        LoysPlaybackService.ACTION_STATE_CHANGED
+                    ) {
+                        LocalMusicController.updatePlaybackState(
+                            intent.getBooleanExtra(
+                                LoysPlaybackService.EXTRA_IS_PLAYING,
+                                false
+                            )
                         )
-                    )
+                    }
+
+                    refresh++
                 }
-
-                refresh++
             }
-        }
 
-        val filter = android.content.IntentFilter().apply {
-            addAction(LoysNotificationListener.ACTION_UPDATE)
-            addAction(LoysPlaybackService.ACTION_STATE_CHANGED)
-        }
+        val filter =
+            android.content.IntentFilter().apply {
+                addAction(LoysNotificationListener.ACTION_UPDATE)
+                addAction(LoysPlaybackService.ACTION_STATE_CHANGED)
+            }
 
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(
@@ -179,7 +182,6 @@ fun LoysApp() {
         LoysNotificationListener.albumArt
     }
 
-    // Memeriksa akses Notification Listener
     val hasMediaAccess = remember(refresh) {
         try {
             val enabled = Settings.Secure.getString(
@@ -355,12 +357,95 @@ fun ClickWheel(
     onRotate: (Int) -> Unit
 ) {
 
+    var accumulatedRotation by remember {
+        mutableFloatStateOf(0f)
+    }
+
     Box(
         modifier = Modifier
             .size(260.dp)
             .shadow(20.dp, CircleShape)
             .clip(CircleShape)
-            .background(Color(0xFF192D49)),
+            .background(Color(0xFF192D49))
+            .pointerInput(onRotate) {
+
+                detectDragGestures(
+                    onDragStart = {
+                        accumulatedRotation = 0f
+                    }
+                ) { change, dragAmount ->
+
+                    val centerX = size.width / 2f
+                    val centerY = size.height / 2f
+
+                    val currentX = change.position.x
+                    val currentY = change.position.y
+
+                    val previousX = currentX - dragAmount.x
+                    val previousY = currentY - dragAmount.y
+
+                    val currentRadius = sqrt(
+                        (currentX - centerX) *
+                        (currentX - centerX) +
+                        (currentY - centerY) *
+                        (currentY - centerY)
+                    )
+
+                    val previousRadius = sqrt(
+                        (previousX - centerX) *
+                        (previousX - centerX) +
+                        (previousY - centerY) *
+                        (previousY - centerY)
+                    )
+
+                    val innerRadius = size.minDimension * 0.22f
+                    val outerRadius = size.minDimension * 0.49f
+
+                    if (
+                        currentRadius > innerRadius &&
+                        currentRadius < outerRadius &&
+                        previousRadius > innerRadius
+                    ) {
+
+                        val previousAngle = atan2(
+                            previousY - centerY,
+                            previousX - centerX
+                        )
+
+                        val currentAngle = atan2(
+                            currentY - centerY,
+                            currentX - centerX
+                        )
+
+                        var delta =
+                            currentAngle - previousAngle
+
+                        if (delta > PI) {
+                            delta -= (2 * PI).toFloat()
+                        }
+
+                        if (delta < -PI) {
+                            delta += (2 * PI).toFloat()
+                        }
+
+                        accumulatedRotation += delta
+
+                        val threshold = 0.35f
+
+                        if (accumulatedRotation >= threshold) {
+                            onRotate(1)
+                            accumulatedRotation = 0f
+                        } else if (
+                            accumulatedRotation <= -threshold
+                        ) {
+                            onRotate(-1)
+                            accumulatedRotation = 0f
+                        }
+                    }
+
+                    change.consume()
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
 
