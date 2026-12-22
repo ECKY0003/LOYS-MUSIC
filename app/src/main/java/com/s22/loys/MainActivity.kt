@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +51,10 @@ fun LoysPlayer() {
     var isPlaying by remember { mutableStateOf(false) }
     var hasMediaAccess by remember { mutableStateOf(false) }
 
+    var albumArt by remember {
+        mutableStateOf<android.graphics.Bitmap?>(null)
+    }
+
     val context = LocalContext.current
 
     val menus = listOf(
@@ -67,6 +74,7 @@ fun LoysPlayer() {
             songTitle = LoysNotificationListener.songTitle
             artist = LoysNotificationListener.artist
             isPlaying = LoysNotificationListener.isPlaying
+            albumArt = LoysNotificationListener.albumArt
 
             val enabled = Settings.Secure.getString(
                 context.contentResolver,
@@ -137,8 +145,13 @@ fun LoysPlayer() {
                                     gold.copy(alpha = 0.16f)
                                 else Color.Transparent
                             )
-                            .clickable { selectedMenu = index }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                            .clickable {
+                                selectedMenu = index
+                            }
+                            .padding(
+                                horizontal = 14.dp,
+                                vertical = 13.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -147,7 +160,8 @@ fun LoysPlayer() {
                                 gold else Color.White,
                             fontSize = 16.sp,
                             fontWeight = if (selectedMenu == index)
-                                FontWeight.Bold else FontWeight.Normal
+                                FontWeight.Bold
+                            else FontWeight.Normal
                         )
 
                         Spacer(Modifier.weight(1f))
@@ -205,12 +219,21 @@ fun LoysPlayer() {
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            Icons.Default.Album,
-                            contentDescription = "Album cover",
-                            tint = Color.White,
-                            modifier = Modifier.size(42.dp)
-                        )
+                        if (albumArt != null) {
+                            Image(
+                                bitmap = albumArt!!.asImageBitmap(),
+                                contentDescription = "Album Cover",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.Album,
+                                contentDescription = "Album cover",
+                                tint = Color.White,
+                                modifier = Modifier.size(42.dp)
+                            )
+                        }
                     }
 
                     Spacer(Modifier.width(14.dp))
@@ -355,8 +378,10 @@ fun LoysPlayer() {
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
                     Icon(
-                        if (isPlaying) Icons.Default.Pause
-                        else Icons.Default.PlayArrow,
+                        if (isPlaying)
+                            Icons.Default.Pause
+                        else
+                            Icons.Default.PlayArrow,
                         contentDescription = "Play Pause",
                         tint = gold,
                         modifier = Modifier.size(32.dp)
