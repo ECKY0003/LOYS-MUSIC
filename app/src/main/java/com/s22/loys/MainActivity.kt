@@ -1,7 +1,6 @@
 
 package com.s22.loys
 
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -22,10 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 
 private val gold = Color(0xFFFFC857)
 
@@ -40,15 +39,20 @@ class MainActivity : ComponentActivity() {
 fun LoysApp() {
     var page by remember { mutableIntStateOf(-1) }
     var selected by remember { mutableIntStateOf(0) }
-
-    val context = LocalContext.current
-    val menuItems = listOf(
-        "Now Playing", "Universal Player", "Music",
-        "Cover Flow", "Playlists", "Settings"
-    )
-
     var refresh by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
+
+    val menuItems = listOf(
+        "Now Playing",
+        "Universal Player",
+        "Music",
+        "Cover Flow",
+        "Playlists",
+        "Settings"
+    )
+
+    // Memantau perubahan media dari aplikasi lain.
     DisposableEffect(context) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(
@@ -65,7 +69,8 @@ fun LoysApp() {
 
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(
-                receiver, filter,
+                receiver,
+                filter,
                 android.content.Context.RECEIVER_NOT_EXPORTED
             )
         } else {
@@ -78,21 +83,32 @@ fun LoysApp() {
         }
     }
 
-    val songTitle = remember(refresh) {
-        LoysNotificationListener.songTitle
-    }
-    val artist = remember(refresh) {
-        LoysNotificationListener.artist
-    }
-    val currentApp = remember(refresh) {
+    // Mengambil status pemutar lokal.
+    val localSong = LocalMusicController.currentSong
+    val localPlaying = LocalMusicController.isPlaying
+
+    // Mengutamakan lagu lokal jika sedang diputar.
+    val songTitle = localSong?.title
+        ?: LoysNotificationListener.songTitle
+
+    val artist = localSong?.artist
+        ?: LoysNotificationListener.artist
+
+    val currentApp = if (localSong != null) {
+        "LOYS Local Music"
+    } else {
         LoysNotificationListener.currentApp
     }
-    val isPlaying = remember(refresh) {
+
+    val isPlaying = if (localSong != null) {
+        localPlaying
+    } else {
         LoysNotificationListener.isPlaying
     }
-    val albumArt = remember(refresh) {
-        LoysNotificationListener.albumArt
-    }
+
+    val albumArt: Bitmap? =
+        if (localSong != null) null
+        else LoysNotificationListener.albumArt
 
     val hasMediaAccess = remember(refresh) {
         try {
@@ -106,12 +122,35 @@ fun LoysApp() {
         }
     }
 
-    val background = Color(0xFF07152B)
+    // Semua tombol menggunakan sumber musik yang sedang aktif.
+    val playPauseAction = {
+        if (LocalMusicController.currentSong != null) {
+            LocalMusicController.toggle()
+        } else {
+            LoysNotificationListener.playPause()
+        }
+    }
+
+    val nextAction = {
+        if (LocalMusicController.currentSong != null) {
+            LocalMusicController.next(context)
+        } else {
+            LoysNotificationListener.next()
+        }
+    }
+
+    val previousAction = {
+        if (LocalMusicController.currentSong != null) {
+            LocalMusicController.previous(context)
+        } else {
+            LoysNotificationListener.previous()
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(background)
+            .background(Color(0xFF07152B))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -146,7 +185,8 @@ fun LoysApp() {
                             .background(
                                 if (selected == index)
                                     gold.copy(alpha = 0.22f)
-                                else Color.White.copy(alpha = 0.06f)
+                                else
+                                    Color.White.copy(alpha = 0.06f)
                             )
                             .clickable {
                                 selected = index
@@ -187,18 +227,14 @@ fun LoysApp() {
                 onBack = { page = -1 },
                 onMediaAccess = {
                     context.startActivity(
-                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        Intent(
+                            Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                        )
                     )
                 },
-                onPlayPause = {
-                    LoysNotificationListener.playPause()
-                },
-                onNext = {
-                    LoysNotificationListener.next()
-                },
-                onPrevious = {
-                    LoysNotificationListener.previous()
-                }
+                onPlayPause = playPauseAction,
+                onNext = nextAction,
+                onPrevious = previousAction
             )
         }
 
@@ -207,20 +243,14 @@ fun LoysApp() {
         ClickWheel(
             selected = selected,
             onMenu = { page = -1 },
-            onPrevious = {
-                LoysNotificationListener.previous()
-            },
-            onNext = {
-                LoysNotificationListener.next()
-            },
-            onPlayPause = {
-                LoysNotificationListener.playPause()
-            },
-            onSelect = {
-                page = selected
-            },
+            onPrevious = previousAction,
+            onNext = nextAction,
+            onPlayPause = playPauseAction,
+            onSelect = { page = selected },
             onRotate = { direction ->
-                selected = (selected + direction + menuItems.size) % menuItems.size
+                selected =
+                    (selected + direction + menuItems.size) %
+                    menuItems.size
             }
         )
     }
@@ -349,8 +379,12 @@ fun PageContent(
     onPrevious: () -> Unit
 ) {
     val titles = listOf(
-        "Now Playing", "Universal Player", "Music",
-        "Cover Flow", "Playlists", "Settings"
+        "Now Playing",
+        "Universal Player",
+        "Music",
+        "Cover Flow",
+        "Playlists",
+        "Settings"
     )
 
     Column(
@@ -388,6 +422,7 @@ fun PageContent(
         when (page) {
             0 -> {
                 AlbumArtwork(albumArt)
+
                 Spacer(Modifier.height(16.dp))
 
                 Text(
@@ -395,6 +430,7 @@ fun PageContent(
                     color = Color.White,
                     fontSize = 20.sp
                 )
+
                 Text(
                     artist.ifBlank { "Unknown Artist" },
                     color = Color.LightGray
@@ -413,8 +449,13 @@ fun PageContent(
 
                 Row {
                     IconButton(onClick = onPrevious) {
-                        Icon(Icons.Default.SkipPrevious, null, tint = Color.White)
+                        Icon(
+                            Icons.Default.SkipPrevious,
+                            null,
+                            tint = Color.White
+                        )
                     }
+
                     IconButton(onClick = onPlayPause) {
                         Icon(
                             if (isPlaying) Icons.Default.Pause
@@ -423,14 +464,20 @@ fun PageContent(
                             tint = gold
                         )
                     }
+
                     IconButton(onClick = onNext) {
-                        Icon(Icons.Default.SkipNext, null, tint = Color.White)
+                        Icon(
+                            Icons.Default.SkipNext,
+                            null,
+                            tint = Color.White
+                        )
                     }
                 }
             }
 
             1 -> {
                 Text("UNIVERSAL PLAYER", color = gold)
+
                 Text(
                     "Sumber aktif: ${currentApp.ifBlank { "Tidak ada" }}",
                     color = Color.White
@@ -452,13 +499,22 @@ fun PageContent(
             }
 
             4 -> {
-                Icon(Icons.Default.QueueMusic, null, tint = gold)
+                Icon(
+                    Icons.Default.QueueMusic,
+                    null,
+                    tint = gold
+                )
                 Text("PLAYLISTS", color = Color.White)
             }
 
             5 -> {
-                Icon(Icons.Default.Settings, null, tint = gold)
+                Icon(
+                    Icons.Default.Settings,
+                    null,
+                    tint = gold
+                )
                 Text("LOYS SETTINGS", color = Color.White)
+
                 Button(onClick = onMediaAccess) {
                     Text("PENGATURAN MEDIA ACCESS")
                 }
