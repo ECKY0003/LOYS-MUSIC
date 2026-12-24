@@ -2,15 +2,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Akses musik lokal -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Koneksi internet dan Spotify -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Notifikasi -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Pemutaran musik di background -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:allowBackup="true"
@@ -18,19 +27,24 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- Aktivitas utama -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
 
+            <!-- Ikon aplikasi -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Spotify Login Callback -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
+
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+
                 <data
                     android:scheme="com.s22.loys"
                     android:host="callback" />
@@ -38,6 +52,7 @@
 
         </activity>
 
+        <!-- Listener notifikasi media -->
         <service
             android:name=".LoysNotificationListener"
             android:label="LOYS Media Control"
@@ -50,6 +65,7 @@
 
         </service>
 
+        <!-- Layanan pemutar musik lokal -->
         <service
             android:name=".LoysPlaybackService"
             android:exported="false"
