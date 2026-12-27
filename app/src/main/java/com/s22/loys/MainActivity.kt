@@ -446,8 +446,9 @@ fun ClickWheel(
                         (previousY - centerY)
                     )
 
-                    val innerRadius = size.minDimension * 0.22f
-                    val outerRadius = size.minDimension * 0.49f
+                    val minDimension = minOf(size.width, size.height).toFloat()
+                    val innerRadius = minDimension * 0.22f
+                    val outerRadius = minDimension * 0.49f
 
                     if (
                         currentRadius > innerRadius &&
@@ -841,7 +842,7 @@ fun rememberAlbumArtwork(uri: Uri): Bitmap? {
 }
 
 @Composable
-fun PageContent(
+fun ColumnScope.PageContent(
     page: Int,
     songTitle: String,
     artist: String,
